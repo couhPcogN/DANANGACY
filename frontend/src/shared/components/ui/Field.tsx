@@ -11,7 +11,7 @@ type FieldProps = {
   onChangeText: (v: string) => void;
   placeholder?: string;
   secureTextEntry?: boolean;
-  keyboardType?: 'default' | 'email-address' | 'numeric' | 'phone-pad';
+  keyboardType?: 'default' | 'email-address' | 'numeric' | 'phone-pad' | 'url';
   icon?: IconName;
   multiline?: boolean;
   autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
@@ -42,7 +42,9 @@ export function Field({
 }: FieldProps) {
   const normalizedAutoCapitalize =
     autoCapitalize ??
-    (keyboardType === 'email-address' || keyboardType === 'numeric' ? 'none' : 'sentences');
+    (keyboardType === 'email-address' || keyboardType === 'numeric' || keyboardType === 'url'
+      ? 'none'
+      : 'sentences');
   const normalizedAutoCorrect = autoCorrect ?? keyboardType === 'default';
   return (
     <View style={{ marginBottom: 14 }}>

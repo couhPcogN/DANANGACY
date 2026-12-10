@@ -17,6 +17,12 @@ import { useProfileViewModel } from '../viewmodels/useProfileViewModel';
 
 export function ProfileScreen() {
   const {
+    backendUrl,
+    setBackendUrl,
+    backendChecking,
+    backendResult,
+    backendFailed,
+    checkBackend,
     tab,
     signedIn,
     logout,
@@ -154,6 +160,33 @@ export function ProfileScreen() {
               </View>
             </Pressable>
           ))}
+        </Card>
+        <SectionTitle title="Kiểm tra kết nối backend" />
+        <Card>
+          <Field
+            label="URL Cloud Run"
+            placeholder="https://your-service.run.app"
+            value={backendUrl}
+            onChangeText={setBackendUrl}
+            keyboardType="url"
+          />
+          <Button
+            title={backendChecking ? 'Đang kết nối…' : 'Kiểm tra backend'}
+            onPress={checkBackend}
+            disabled={backendChecking || !backendUrl.trim()}
+          />
+          {backendResult ? (
+            <Label
+              size={13}
+              color={backendFailed ? colors.error : colors.success}
+              style={{ marginTop: 12 }}
+            >
+              {backendResult}
+            </Label>
+          ) : null}
+          <Label size={12} color={colors.muted} style={{ marginTop: 12 }}>
+            Gọi /health để thử kết nối. Chưa kiểm tra database hoặc đồng bộ lịch trình.
+          </Label>
         </Card>
         <Label size={12} color={colors.muted} style={{ textAlign: 'center' }}>
           DANANGACY · Chạm di sản, trọn hành trình

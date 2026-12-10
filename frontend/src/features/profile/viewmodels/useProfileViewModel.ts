@@ -10,6 +10,7 @@ import { useItineraryModel } from '../../itinerary/providers/ItineraryProvider';
 import { placeRepository } from '../../explore/repositories/placeRepository';
 import { placeService } from '../../../services/api/placeService';
 import { authService } from '../../../services/api/authService';
+import { backendRepository } from '../repositories/backendRepository';
 
 export function useProfileViewModel() {
   const { route, navigate, back, tab, reset } = useNavigationViewModel();
@@ -30,6 +31,28 @@ export function useProfileViewModel() {
   const [draftName, setDraftName] = useState(name);
   const [draftEmail, setDraftEmail] = useState(email);
   const [draftPhone, setDraftPhone] = useState(phone);
+  const [backendUrl, setBackendUrl] = useState('');
+  const [backendChecking, setBackendChecking] = useState(false);
+  const [backendResult, setBackendResult] = useState('');
+  const [backendFailed, setBackendFailed] = useState(false);
+
+  const checkBackend = async () => {
+    if (backendChecking) return;
+    setBackendChecking(true);
+    setBackendResult('');
+    setBackendFailed(false);
+    try {
+      setBackendResult(await backendRepository.checkHealth(backendUrl));
+    } catch (error) {
+      setBackendFailed(true);
+      const detail = error instanceof Error ? error.message : 'Không nhận được phản hồi.';
+      setBackendResult(
+        `${detail}\nKiểm tra URL, mạng và quyền truy cập công khai của Cloud Run. Nếu chạy bản web, kiểm tra thêm CORS.`,
+      );
+    } finally {
+      setBackendChecking(false);
+    }
+  };
 
   const handleToggleFavorite = (id: string) => {
     toggleFavorite(id);
@@ -54,6 +77,12 @@ export function useProfileViewModel() {
     target === 'itinerary' || target === 'game' ? tab(target) : navigate(target);
 
   return {
+    backendUrl,
+    setBackendUrl,
+    backendChecking,
+    backendResult,
+    backendFailed,
+    checkBackend,
     tab,
     signedIn,
     logout,

@@ -15,6 +15,13 @@ Mở Expo Go và quét mã QR, hoặc chọn Android Emulator nếu máy đủ d
 
 ## Kiểm tra
 
+Để thử gọi backend Cloud Run từ app: mở tab **Hồ sơ**, cuộn đến **Kiểm tra kết nối
+backend**, dán URL gốc của service (không thêm `/docs` hoặc `/health`), rồi bấm
+**Kiểm tra backend**. Kết quả thành công hiển thị HTTP 200 và `{"status":"ok"}`
+nhận trực tiếp từ `/health`. Thao tác này chưa đồng bộ dữ liệu demo với backend.
+Nếu thử trên web ở `localhost:8081`, backend đã cho phép CORS mặc định; với domain
+web khác, cần thêm origin đó vào `CORS_ORIGINS` của backend.
+
 ```powershell
 npm run typecheck
 npm run format:check

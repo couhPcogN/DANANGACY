@@ -11,6 +11,7 @@
       "supportsTablet": true
     },
     "android": {
+      "package": "com.danangacy.app",
       "adaptiveIcon": {
         "backgroundColor": "#FFF2E2",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -25,6 +26,12 @@
     "plugins": [
       "expo-font",
       "expo-status-bar"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "7a7b5dc7-9053-4ee3-9216-62068a1043c4"
+      }
+    },
+    "owner": "tannhat1607"
   }
 }

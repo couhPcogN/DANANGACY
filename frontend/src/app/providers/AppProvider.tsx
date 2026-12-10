@@ -231,7 +231,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <NavigationProvider initialState={{ name: 'home' }}>
+    <NavigationProvider initialState={{ name: 'welcome' }}>
       <AuthProvider initialState={authInitialState}>
         <ProfileProvider initialState={profileInitialState}>
           <FavoritesProvider initialState={initial.favorites}>

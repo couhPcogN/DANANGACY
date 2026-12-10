@@ -1,12 +1,47 @@
 .tmp/
 .DS_Store
+
+# Duplicate local project directory
+/DANANGACY/
+
+# JavaScript and Expo dependencies, caches and build outputs
+node_modules/
+.expo/
+dist/
+web-build/
+coverage/
+.cache/
+*.tsbuildinfo
+*.log
+
+# Mobile build artifacts and local signing credentials
+*.apk
+*.aab
+*.ipa
+*.jks
+*.keystore
+*.p8
+*.p12
+*.key
+*.pem
+*.mobileprovision
+credentials.json
+.aws/
+
+# Python environments, caches and build metadata
 .venv/
 venv/
 __pycache__/
 *.py[cod]
+*.egg-info/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.coverage
+htmlcov/
+.backups/
+
+# Local configuration
 .env
 .env.*
 !.env.example
