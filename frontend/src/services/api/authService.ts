@@ -74,14 +74,18 @@ export const authService = {
     return await handleResponse<AuthUser>(res);
   },
 
-  async updateProfile(displayName: string, token: string): Promise<AuthUser> {
+  async updateProfile(displayName: string, token: string, phone?: string): Promise<AuthUser> {
+    const body: { display_name: string; phone?: string } = { display_name: displayName };
+    if (phone !== undefined) {
+      body.phone = phone;
+    }
     const res = await fetch(`${API_BASE_URL}/api/auth/profile`, {
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({ display_name: displayName }),
+      body: JSON.stringify(body),
     });
     return await handleResponse<AuthUser>(res);
   },

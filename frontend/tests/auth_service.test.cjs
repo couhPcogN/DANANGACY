@@ -6,7 +6,7 @@ const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
 
-function loadTs(relativePath) {
+function loadTs(relativePath, mocks = {}) {
   const file = path.resolve(root, relativePath);
   const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
     compilerOptions: {
@@ -19,12 +19,13 @@ function loadTs(relativePath) {
   const fn = new Function('require', 'module', 'exports', code);
   fn(
     (id) => {
+      if (id in mocks) return mocks[id];
       if (id.startsWith('.')) {
         const base = path.resolve(path.dirname(file), id);
         const resolved = [base + '.ts', base + '.tsx', path.join(base, 'index.ts')].find(
           fs.existsSync,
         );
-        if (resolved) return loadTs(resolved);
+        if (resolved) return loadTs(resolved, mocks);
       }
       return require(id);
     },
@@ -103,4 +104,104 @@ test('authService throws on 401 login error', async () => {
   } finally {
     global.fetch = originalFetch;
   }
+});
+
+test('authService.updateProfile sends display_name and phone in PATCH body', async () => {
+  const originalFetch = global.fetch;
+  let capturedBody = null;
+  let capturedAuth = '';
+  global.fetch = async (url, options) => {
+    assert.ok(url.endsWith('/api/auth/profile'));
+    assert.equal(options.method, 'PATCH');
+    capturedAuth = options.headers.Authorization;
+    capturedBody = JSON.parse(options.body);
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        uid: 'usr_1',
+        display_name: 'Tên Mới',
+        email: 'user@danangacy.vn',
+        phone: '0905111222',
+        status: 'ACTIVE',
+      }),
+    };
+  };
+
+  try {
+    const { authService } = loadTs('src/services/api/authService.ts');
+    const updated = await authService.updateProfile('Tên Mới', 'jwt-123', '0905111222');
+    assert.equal(capturedAuth, 'Bearer jwt-123');
+    assert.deepEqual(capturedBody, { display_name: 'Tên Mới', phone: '0905111222' });
+    assert.equal(updated.phone, '0905111222');
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
+test('createTokenStorage stores tokens in SecureStore on native and falls back cleanly on web', async () => {
+  const secureMap = new Map();
+  const webMap = new Map();
+  const { createTokenStorage } = loadTs('src/services/storage/tokenStorage.ts', {
+    'expo-secure-store': {
+      getItemAsync: async (k) => secureMap.get(k) ?? null,
+      setItemAsync: async (k, v) => {
+        secureMap.set(k, v);
+      },
+      deleteItemAsync: async (k) => {
+        secureMap.delete(k);
+      },
+    },
+    'react-native': { Platform: { OS: 'android' } },
+    '@react-native-async-storage/async-storage': {
+      getItem: async (k) => webMap.get(k) ?? null,
+      setItem: async (k, v) => {
+        webMap.set(k, v);
+      },
+    },
+  });
+
+  let isWebMode = false;
+  const storage = createTokenStorage({
+    isWeb: () => isWebMode,
+    secureGet: async (k) => secureMap.get(k) ?? null,
+    secureSet: async (k, v) => {
+      secureMap.set(k, v);
+    },
+    secureDelete: async (k) => {
+      secureMap.delete(k);
+    },
+    webGet: async (k) => webMap.get(k) ?? null,
+    webSet: async (k, v) => {
+      webMap.set(k, v);
+    },
+    webDelete: async (k) => {
+      webMap.delete(k);
+    },
+  });
+
+  await storage.setToken('native-jwt-abc');
+  assert.equal(await storage.getToken(), 'native-jwt-abc');
+  assert.equal(webMap.size, 0);
+  await storage.clearToken();
+  assert.equal(await storage.getToken(), null);
+
+  isWebMode = true;
+  await storage.setToken('web-jwt-xyz');
+  assert.equal(await storage.getToken(), 'web-jwt-xyz');
+  assert.equal(secureMap.size, 0);
+});
+
+test('QA-E2E-03: demo login button is strictly gated behind __DEV__ with no EXPO_PUBLIC override', () => {
+  const authScreenSource = fs.readFileSync(
+    path.resolve(root, 'src/features/auth/screens/AuthScreen.tsx'),
+    'utf8',
+  );
+  const authVmSource = fs.readFileSync(
+    path.resolve(root, 'src/features/auth/viewmodels/useAuthViewModel.ts'),
+    'utf8',
+  );
+  assert.ok(authScreenSource.includes("typeof __DEV__ !== 'undefined' && __DEV__"));
+  assert.equal(authScreenSource.includes('EXPO_PUBLIC_SHOW_DEMO_LOGIN'), false);
+  assert.ok(authVmSource.includes("if (typeof __DEV__ === 'undefined' || !__DEV__) return;"));
 });

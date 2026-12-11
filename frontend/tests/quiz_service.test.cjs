@@ -385,3 +385,48 @@ test('QuizAnswer color logic distinguishes between correct, wrong and server-eva
   assert.equal(ungradedResult.borderColor, colors.primaryDark);
   assert.equal(ungradedResult.backgroundColor, colors.warm);
 });
+
+test('gameService.fetchMyClaims and claimVoucherOrThrow handle claims and server error details', async () => {
+  const originalFetch = global.fetch;
+  try {
+    global.fetch = async (url, options) => {
+      if (String(url).endsWith('/api/vouchers/my-claims')) {
+        assert.equal(options.headers.Authorization, 'Bearer tok-1');
+        return {
+          ok: true,
+          status: 200,
+          json: async () => [
+            {
+              id: 7,
+              offer_id: 2,
+              points_spent: 80,
+              voucher_code: 'DANANG-ABCD1234',
+              status: 'ISSUED',
+              issued_at: '2026-12-11T00:00:00Z',
+              expires_at: '2027-12-11T00:00:00Z',
+            },
+          ],
+        };
+      }
+      if (String(url).endsWith('/api/vouchers/2/claim')) {
+        return {
+          ok: false,
+          status: 409,
+          json: async () => ({ detail: 'Bạn đã đổi ưu đãi này trước đó.' }),
+        };
+      }
+      throw new Error(`Unexpected URL ${url}`);
+    };
+
+    const claims = await gameService.fetchMyClaims('tok-1');
+    assert.equal(claims.length, 1);
+    assert.equal(claims[0].voucher_code, 'DANANG-ABCD1234');
+
+    await assert.rejects(
+      () => gameService.claimVoucherOrThrow(2, 'tok-1'),
+      /Bạn đã đổi ưu đãi này trước đó/,
+    );
+  } finally {
+    global.fetch = originalFetch;
+  }
+});

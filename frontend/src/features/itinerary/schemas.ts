@@ -8,15 +8,11 @@ export function validateStops(stops: Stop[], duration = 1): string | null {
   if (!Number.isInteger(duration) || duration < 1 || duration > 3)
     return 'Lịch trình phải kéo dài từ 1 đến 3 ngày.';
   if (stops.length < 1 || stops.length > 8) return 'Lịch trình phải có từ 1 đến 8 điểm dừng.';
-  const placeIds = new Set<string>();
   for (let i = 0; i < stops.length; i++) {
     const stop = stops[i];
     const dayIndex = stop.dayIndex ?? 1;
     if (!Number.isInteger(dayIndex) || dayIndex < 1 || dayIndex > duration)
       return `Điểm "${stop.placeId}" thuộc ngày vượt quá số ngày của lịch trình.`;
-    if (placeIds.has(stop.placeId))
-      return 'Không được có hai điểm trùng nhau trong cùng lịch trình.';
-    placeIds.add(stop.placeId);
     const start = timeValue(stop.start),
       end = timeValue(stop.end);
     if (start < 0 || end < 0 || start >= end)

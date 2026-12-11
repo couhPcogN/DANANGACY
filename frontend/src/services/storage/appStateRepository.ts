@@ -44,8 +44,10 @@ export const appStateRepository = {
   },
   async save(state: SavedAppState): Promise<void> {
     const existing = await localStorage.read<StoredAppState>(STORAGE_KEY);
+    // Never persist plaintext JWT access tokens into AsyncStorage snapshot (BUG-W5-02).
+    const { token: _omittedToken, ...safeState } = state;
     const toSave: SavedAppState = {
-      ...state,
+      ...safeState,
       // Nếu caller không truyền itineraries (ví dụ: PersistLocalState để tránh rò rỉ dữ liệu cá nhân của User),
       // giữ nguyên itineraries/trips cũ đã có trong STORAGE_KEY để không làm mất dữ liệu demo cũ
       itineraries:

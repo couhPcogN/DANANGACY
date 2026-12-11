@@ -20,6 +20,7 @@ export function AuthScreen() {
   const {
     tab,
     loading,
+    fillDemoCredentials,
     submitLogin,
     submitRegistration,
     requestResetCode,
@@ -123,23 +124,33 @@ export function AuthScreen() {
         </Pressable>
         <Pressable onPress={() => navigate('forgot')} style={{ marginBottom: 16 }}>
           <Label size={13} weight="medium" color={colors.primaryDark}>
-            Quên mật khẩu?
+            Quên mật khẩu? (Demo)
           </Label>
         </Pressable>
         <Button title={loading ? 'Đang đăng nhập...' : 'Đăng nhập'} onPress={submitLogin} />
         <Divider />
         <GoogleButton
-          title="Đăng nhập bằng Google"
-          onPress={() => notify('Đăng nhập Google chưa được kết nối trong bản demo.')}
+          title="Đăng nhập bằng Google (Demo · Sắp ra mắt)"
+          onPress={() => notify('Đăng nhập Google là tính năng Demo / Sắp ra mắt.')}
         />
         <Label size={13} style={{ textAlign: 'center', marginVertical: 10 }}>
           Bạn chưa có tài khoản?
         </Label>
         <Button title="Đăng ký tài khoản" kind="secondary" onPress={() => navigate('register')} />
-        <InfoBanner>
-          Gợi ý: Bạn có thể bấm Đăng nhập ngay với tài khoản mẫu (han_danang@danangacy.vn /
-          SecurePassword123) hoặc bấm Đăng ký tài khoản mới bên trên.
-        </InfoBanner>
+        {typeof __DEV__ !== 'undefined' && __DEV__ ? (
+          <>
+            <Button
+              title="Điền nhanh tài khoản mẫu"
+              kind="outline"
+              onPress={fillDemoCredentials}
+              style={{ marginTop: 8 }}
+            />
+            <InfoBanner>
+              Gợi ý (Dev): Bấm "Điền nhanh tài khoản mẫu" khi dùng fixture dev, hoặc đăng ký tài
+              khoản mới bên trên.
+            </InfoBanner>
+          </>
+        ) : null}
       </Screen>
     );
 
@@ -192,7 +203,7 @@ export function AuthScreen() {
           icon="eye-off-outline"
         />
         <InfoBanner>
-          Sử dụng ít nhất 8 ký tự, gồm chữ và số. Không chia sẻ mật khẩu của bạn.
+          Sử dụng ít nhất 6 ký tự, gồm chữ và số. Không chia sẻ mật khẩu của bạn.
         </InfoBanner>
         <Button
           title={loading ? 'Đang tạo tài khoản...' : 'Đăng ký'}
@@ -200,8 +211,8 @@ export function AuthScreen() {
         />
         <Divider />
         <GoogleButton
-          title="Đăng ký bằng Google"
-          onPress={() => notify('Đăng ký Google chưa được kết nối trong bản demo.')}
+          title="Đăng ký bằng Google (Demo · Sắp ra mắt)"
+          onPress={() => notify('Đăng ký Google là tính năng Demo / Sắp ra mắt.')}
         />
       </Screen>
     );
@@ -213,13 +224,14 @@ export function AuthScreen() {
           <Button title="Quay lại đăng nhập" kind="secondary" onPress={() => navigate('login')} />
         }
       >
-        <Header title="Quên mật khẩu" onBack={back} />
+        <Header title="Quên mật khẩu (Demo)" onBack={back} />
         <Ionicons name="key-outline" size={42} color={colors.primary} style={{ marginTop: 36 }} />
         <Label size={25} weight="bold" style={{ marginTop: 18 }}>
           Lấy lại quyền truy cập
         </Label>
         <Label color={colors.muted} style={{ marginTop: 10, marginBottom: 24 }}>
-          Nhập email đã đăng ký để nhận mã xác nhận và đặt lại mật khẩu.
+          Tính năng Demo / Sắp ra mắt: Nhập email để xem luồng minh họa đặt lại mật khẩu (chưa gửi
+          email OTP thật).
         </Label>
         <Field
           label="Email đăng ký"
@@ -242,13 +254,13 @@ export function AuthScreen() {
   if (route.name === 'verify')
     return (
       <Screen>
-        <Header title="Nhập mã xác nhận" onBack={back} />
+        <Header title="Nhập mã xác nhận (Demo)" onBack={back} />
         <Ionicons name="mail-outline" size={42} color={colors.primary} style={{ marginTop: 36 }} />
         <Label size={25} weight="bold" style={{ marginTop: 18 }}>
           Kiểm tra email của bạn
         </Label>
         <Label color={colors.muted} style={{ marginTop: 10, marginBottom: 22 }}>
-          Nếu email đã đăng ký, mã xác nhận gồm 6 chữ số đã được gửi đến địa chỉ bên dưới.
+          Tính năng Demo / Sắp ra mắt: Nhập bất kỳ 6 chữ số (ví dụ 123456) để xem bước tiếp theo.
         </Label>
         <Label weight="medium" style={{ marginBottom: 22 }}>
           {email.replace(/(.{2}).*(@.*)/, '$1••••••••$2')}
@@ -273,13 +285,14 @@ export function AuthScreen() {
         <Button title="Quay lại đăng nhập" kind="secondary" onPress={() => navigate('login')} />
       }
     >
-      <Header title="Đặt lại mật khẩu" onBack={back} />
+      <Header title="Đặt lại mật khẩu (Demo)" onBack={back} />
       <Ionicons name="key-outline" size={42} color={colors.primary} style={{ marginTop: 48 }} />
       <Label size={25} weight="bold" style={{ marginTop: 18 }}>
         Tạo mật khẩu mới
       </Label>
       <Label color={colors.muted} style={{ marginTop: 10, marginBottom: 24 }}>
-        Mã xác nhận hợp lệ. Hãy đặt mật khẩu mới để lấy lại quyền truy cập tài khoản.
+        Tính năng Demo / Sắp ra mắt: Đặt mật khẩu mới (tối thiểu 6 ký tự) để mô phỏng luồng khôi
+        phục.
       </Label>
       <Field
         label="Mật khẩu mới"
@@ -296,7 +309,7 @@ export function AuthScreen() {
         icon="eye-off-outline"
       />
       <InfoBanner>
-        Sử dụng ít nhất 8 ký tự, gồm chữ và số. Không chia sẻ mật khẩu của bạn.
+        Sử dụng ít nhất 6 ký tự, gồm chữ và số. Không chia sẻ mật khẩu của bạn.
       </InfoBanner>
       <Button title="Lưu mật khẩu mới" onPress={submitPasswordReset} />
     </Screen>

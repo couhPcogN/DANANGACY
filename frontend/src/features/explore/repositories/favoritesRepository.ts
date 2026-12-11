@@ -17,6 +17,10 @@ export function createFavoritesRepository(initial?: string[]) {
             : [...favorites, id],
         }));
       },
+      setFavorites(ids: string[]) {
+        const unique = Array.from(new Set(ids.filter((id) => typeof id === 'string' && id.trim())));
+        store.update(() => ({ favorites: unique }));
+      },
     },
   };
 }

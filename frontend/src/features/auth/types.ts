@@ -3,6 +3,7 @@ export type AuthUser = {
   id?: number;
   email: string;
   display_name: string;
+  phone?: string | null;
 };
 
 export type AuthTokenResponse = {

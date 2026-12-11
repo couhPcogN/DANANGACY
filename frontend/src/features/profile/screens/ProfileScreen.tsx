@@ -33,6 +33,7 @@ export function ProfileScreen() {
     favoriteItems,
     openSection,
     saveProfile,
+    savingProfile,
     route,
     back,
     navigate,
@@ -109,9 +110,7 @@ export function ProfileScreen() {
           <InfoBanner icon="extension-puzzle-outline">
             <Label weight="bold">{points} điểm di sản</Label>
             {'\n'}
-            {points === 70
-              ? 'Sau khi đổi ưu đãi Cà phê bên sông Hàn'
-              : 'Tích lũy từ thử thách di sản'}
+            Tích lũy từ thử thách di sản
           </InfoBanner>
         ) : (
           <InfoBanner icon="information-circle-outline">
@@ -204,7 +203,16 @@ export function ProfileScreen() {
 
   if (route.name === 'editProfile')
     return (
-      <Screen bottom={<Button title="Lưu thay đổi" icon="checkmark" onPress={saveProfile} />}>
+      <Screen
+        bottom={
+          <Button
+            title={savingProfile ? 'Đang lưu...' : 'Lưu thay đổi'}
+            icon="checkmark"
+            onPress={saveProfile}
+            disabled={savingProfile}
+          />
+        }
+      >
         <Header title="Chỉnh sửa hồ sơ" onBack={back} />
         <View style={{ alignItems: 'center', marginTop: 26, marginBottom: 30 }}>
           <View

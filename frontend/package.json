@@ -8,12 +8,14 @@
     "@react-native-async-storage/async-storage": "2.2.0",
     "expo": "~58.0.24",
     "expo-font": "~58.0.11",
+    "expo-secure-store": "~58.0.4",
     "expo-status-bar": "~58.0.5",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.1",
     "react-native-safe-area-context": "~5.11.1",
-    "react-native-web": "^0.21.2"
+    "react-native-web": "^0.21.2",
+    "react-native-webview": "14.0.1"
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
@@ -28,7 +30,7 @@
     "typecheck": "tsc --noEmit",
     "format": "prettier --write App.tsx index.ts src tests",
     "format:check": "prettier --check App.tsx index.ts src tests",
-    "test": "node --test tests/mvvm.test.cjs tests/weather_gemini.test.cjs tests/auth_service.test.cjs tests/guest_user_flow.test.cjs tests/quiz_service.test.cjs tests/itinerary_sync.test.cjs tests/itinerary_account_sync.test.cjs tests/itinerary_crud.test.cjs tests/itinerary_remote_fetch.test.cjs tests/itinerary_conflict.test.cjs",
+    "test": "node --test tests/mvvm.test.cjs tests/weather_gemini.test.cjs tests/auth_service.test.cjs tests/guest_user_flow.test.cjs tests/quiz_service.test.cjs tests/itinerary_sync.test.cjs tests/itinerary_account_sync.test.cjs tests/itinerary_crud.test.cjs tests/itinerary_remote_fetch.test.cjs tests/itinerary_conflict.test.cjs tests/map_search.test.cjs",
     "export:web": "expo export --platform web",
     "export:android": "expo export --platform android"
   },

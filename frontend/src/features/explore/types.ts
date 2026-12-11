@@ -10,4 +10,17 @@ export type Place = {
   image?: ImageSourcePropType;
   description: string;
   address: string;
+  lat: number;
+  lng: number;
+};
+
+export type MapPin = {
+  id: string;
+  title: string;
+  subtitle: string;
+  lat: number;
+  lng: number;
+  placeId?: string;
+  isSearchResult?: boolean;
+  attribution?: string;
 };

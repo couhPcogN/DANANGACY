@@ -11,8 +11,67 @@ import {
   convertBackendQuiz,
   type BackendQuiz,
   type BackendQuizSubmitResult,
+  type BackendVoucherClaim,
+  type BackendVoucherOffer,
   type DisplayQuizQuestion,
 } from '../../../services/api/gameService';
+import type { VoucherClaimItem, VoucherOfferItem } from '../types';
+
+const FALLBACK_OFFERS: VoucherOfferItem[] = [
+  {
+    id: 1,
+    title: 'Cà phê bên sông Hàn',
+    description: 'Giảm 20% đồ uống tại các quán cà phê ngắm cảnh sông Hàn.',
+    merchantName: 'Góc Hàn River',
+    pointsCost: 100,
+    remainingStock: 50,
+  },
+  {
+    id: 2,
+    title: 'Bưu thiếp Đà Nẵng',
+    description: 'Một bộ bưu thiếp ảnh nghệ thuật phong cảnh danh thắng Đà Nẵng.',
+    merchantName: 'Quà tặng Di sản',
+    pointsCost: 80,
+    remainingStock: 30,
+  },
+  {
+    id: 3,
+    title: 'Trải nghiệm thủ công',
+    description: 'Giảm 15% trải nghiệm tự tay tạc đá mỹ nghệ Non Nước.',
+    merchantName: 'Làng nghề Non Nước',
+    pointsCost: 150,
+    remainingStock: 20,
+  },
+];
+
+function mapOffer(offer: BackendVoucherOffer): VoucherOfferItem {
+  return {
+    id: offer.id,
+    title: offer.title,
+    description: offer.description ?? 'Ưu đãi trải nghiệm du lịch di sản Đà Nẵng.',
+    merchantName: offer.merchant_name ?? 'Đối tác DANANGACY',
+    pointsCost: offer.points_cost,
+    remainingStock: offer.remaining_stock,
+  };
+}
+
+function mapClaim(claim: BackendVoucherClaim, offers: VoucherOfferItem[]): VoucherClaimItem {
+  const matched = offers.find((o) => o.id === claim.offer_id);
+  return {
+    id: claim.id,
+    offerId: claim.offer_id,
+    title: claim.offer_snapshot?.title ?? matched?.title ?? 'Ưu đãi DANANGACY',
+    description:
+      claim.offer_snapshot?.description ?? matched?.description ?? 'Mã ưu đãi trải nghiệm du lịch.',
+    merchantName:
+      claim.offer_snapshot?.merchant_name ?? matched?.merchantName ?? 'Đối tác DANANGACY',
+    pointsSpent: claim.points_spent,
+    voucherCode: claim.voucher_code,
+    status: claim.status,
+    issuedAt: claim.issued_at,
+    expiresAt: claim.expires_at,
+  };
+}
 
 export function useGameViewModel() {
   const { route, navigate, back, tab } = useNavigationViewModel();
@@ -39,9 +98,38 @@ export function useGameViewModel() {
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [quizLoading, setQuizLoading] = useState<boolean>(false);
   const [quizError, setQuizError] = useState<string | null>(null);
+  const [offers, setOffers] = useState<VoucherOfferItem[]>(FALLBACK_OFFERS);
+  const [claims, setClaims] = useState<VoucherClaimItem[]>([]);
+  const [selectedOfferId, setSelectedOfferId] = useState<number>(1);
+  const [lastClaim, setLastClaim] = useState<VoucherClaimItem | null>(null);
+  const [redeeming, setRedeeming] = useState<boolean>(false);
 
   useEffect(() => {
     let mounted = true;
+    gameService
+      .fetchVouchers()
+      .then(async (remoteOffers) => {
+        if (!mounted) return;
+        const nextOffers =
+          Array.isArray(remoteOffers) && remoteOffers.length > 0
+            ? remoteOffers.map(mapOffer)
+            : FALLBACK_OFFERS;
+        setOffers(nextOffers);
+
+        if (token) {
+          const [wallet, remoteClaims] = await Promise.all([
+            gameService.fetchWallet(token),
+            gameService.fetchMyClaims(token),
+          ]);
+          if (!mounted) return;
+          if (wallet) {
+            model.setPoints(wallet.balance_points);
+          }
+          setClaims(remoteClaims.map((c) => mapClaim(c, nextOffers)));
+        }
+      })
+      .catch(() => {});
+
     if (token) {
       setQuizLoading(true);
       gameService
@@ -67,6 +155,8 @@ export function useGameViewModel() {
         });
     } else {
       setBackendQuiz(null);
+      setClaims([]);
+      setLastClaim(null);
       if (route.name !== 'quiz') {
         setActiveQuestions(demoQuestions);
       }
@@ -136,12 +226,90 @@ export function useGameViewModel() {
     }
   };
 
-  const redeemReward = () => {
-    if (model.redeemReward()) {
-      navigate('redeemed');
-      if (token) {
-        gameService.claimVoucher(1, token).catch(() => {});
+  const routeOfferId = route.id ? Number(route.id) : NaN;
+  const activeOfferId =
+    Number.isInteger(routeOfferId) && routeOfferId > 0 ? routeOfferId : selectedOfferId;
+  const selectedOffer =
+    offers.find((o) => o.id === activeOfferId) ?? offers[0] ?? FALLBACK_OFFERS[0];
+
+  const openOfferDetail = (offerId: number) => {
+    setSelectedOfferId(offerId);
+    navigate('rewardDetail', String(offerId));
+  };
+
+  const guestClaims: VoucherClaimItem[] = rewardRedeemed
+    ? [
+        {
+          id: 0,
+          offerId: 1,
+          title: 'Cà phê bên sông Hàn',
+          description: 'Giảm 20% · Tối đa 30.000đ',
+          merchantName: 'Góc Hàn River',
+          pointsSpent: 100,
+          voucherCode: 'DEMO-HAN-1511',
+          status: 'ISSUED',
+          issuedAt: '15/11/2026',
+          expiresAt: '15/12/2026',
+          isSimulated: true,
+        },
+      ]
+    : [];
+
+  const effectiveClaims = token ? claims : guestClaims;
+  const claimedOfferIds = effectiveClaims.map((c) => c.offerId);
+  const activeClaims = effectiveClaims.filter((c) => c.status === 'ISSUED');
+  const usedClaims = effectiveClaims.filter((c) => c.status !== 'ISSUED');
+
+  const redeemSelectedReward = async () => {
+    if (redeeming) return;
+    if (token) {
+      if (claimedOfferIds.includes(selectedOffer.id)) {
+        notify('Bạn đã đổi ưu đãi này trước đó.');
+        return;
       }
+      if (points < selectedOffer.pointsCost) {
+        notify(`Bạn chưa đủ ${selectedOffer.pointsCost} điểm.`);
+        return;
+      }
+      setRedeeming(true);
+      try {
+        const claim = await gameService.claimVoucherOrThrow(selectedOffer.id, token);
+        const mappedClaim = mapClaim(claim, offers);
+        setClaims((prev) => [mappedClaim, ...prev]);
+        setLastClaim(mappedClaim);
+        setOffers((prev) =>
+          prev.map((o) =>
+            o.id === selectedOffer.id
+              ? { ...o, remainingStock: Math.max(0, o.remainingStock - 1) }
+              : o,
+          ),
+        );
+        model.setPoints(Math.max(0, points - claim.points_spent));
+        navigate('redeemed', String(selectedOffer.id));
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : 'Không thể đổi ưu đãi.';
+        notify(msg);
+      } finally {
+        setRedeeming(false);
+      }
+      return;
+    }
+
+    if (selectedOffer.id !== 1) {
+      notify('Vui lòng đăng nhập để đổi ưu đãi này từ máy chủ.');
+      return;
+    }
+    if (rewardRedeemed) {
+      notify('Bạn đã đổi ưu đãi này.');
+      return;
+    }
+    if (points < 100) {
+      notify('Bạn chưa đủ 100 điểm.');
+      return;
+    }
+    if (model.redeemReward()) {
+      setLastClaim(null);
+      navigate('redeemed', '1');
     }
   };
 
@@ -161,13 +329,6 @@ export function useGameViewModel() {
   const displayQuestion = quizCompleted
     ? quiz.length
     : Math.min(quiz.length, (nextQuizIndex < 0 ? quiz.length - 1 : nextQuizIndex) + 1);
-
-  const redeemSelectedReward = () =>
-    rewardRedeemed
-      ? notify('Bạn đã đổi ưu đãi này.')
-      : points < 100
-        ? notify('Bạn chưa đủ 100 điểm.')
-        : redeemReward();
 
   const names = gameRepository.getChallengeNames();
   const selectGameTab = (value: 'challenge' | 'rewards') => {
@@ -226,5 +387,13 @@ export function useGameViewModel() {
     quizLoading,
     quizError,
     isGuest: !token,
+    offers,
+    selectedOffer,
+    openOfferDetail,
+    claimedOfferIds,
+    activeClaims,
+    usedClaims,
+    lastClaim,
+    redeeming,
   };
 }

@@ -5,6 +5,7 @@ import {
   Card,
   Field,
   Header,
+  InfoBanner,
   Label,
   Pill,
   PlacePhoto,
@@ -14,13 +15,31 @@ import {
   Tabs,
 } from '../../../shared/components';
 import { colors } from '../../../theme';
+import { InteractiveMap } from '../components/InteractiveMap';
 import { useExploreViewModel } from '../viewmodels/useExploreViewModel';
 
 export function ExploreScreen() {
   const {
     tab,
     mapPlaces,
-    featuredPlace,
+    mapMarkers,
+    selectedMapPin,
+    danangCenter,
+    resetTrigger,
+    mapSearchQuery,
+    setMapSearchQuery,
+    mapSearchResults,
+    isSearchingMap,
+    mapSearchMessage,
+    searchLocationOnMap,
+    clearMapSearch,
+    selectSearchResult,
+    selectMapPin,
+    resetMapCamera,
+    openDirections,
+    openOsmCopyright,
+    externalResultsAttribution,
+    isOsmAttribution,
     place,
     placeFound,
     saved,
@@ -46,6 +65,7 @@ export function ExploreScreen() {
           title="Khám phá"
           subtitle="Tìm những điểm đến thú vị tại Đà Nẵng"
           actionIcon="map-outline"
+          actionAccessibilityLabel="Bản đồ"
           action={() => navigate('map')}
         />
         <Field
@@ -98,10 +118,89 @@ export function ExploreScreen() {
       <Screen bottom={<Tabs active="explore" />} tabs>
         <Header
           title="Bản đồ"
-          subtitle={`${mapPlaces.length} điểm đến tại Đà Nẵng`}
+          subtitle={`${mapPlaces.length} điểm di sản tại Đà Nẵng`}
           onBack={back}
+          actionIcon="locate-outline"
+          actionAccessibilityLabel="Đặt lại góc nhìn"
+          action={resetMapCamera}
         />
-        <View style={{ flexDirection: 'row', gap: 7, marginBottom: 15 }}>
+        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>
+          <View style={{ flex: 1 }}>
+            <Field
+              label=""
+              value={mapSearchQuery}
+              onChangeText={setMapSearchQuery}
+              placeholder="Tìm địa điểm trên bản đồ..."
+              icon="search-outline"
+              returnKeyType="search"
+              onSubmitEditing={searchLocationOnMap}
+            />
+          </View>
+          <Button
+            title={isSearchingMap ? 'Đang tìm' : 'Tìm'}
+            onPress={searchLocationOnMap}
+            disabled={isSearchingMap}
+            style={{ minHeight: 49, paddingHorizontal: 14 }}
+          />
+          {mapSearchQuery ? (
+            <Button
+              title="Xóa"
+              kind="outline"
+              onPress={clearMapSearch}
+              style={{ minHeight: 49, paddingHorizontal: 12 }}
+            />
+          ) : null}
+        </View>
+        <Label size={11} color={colors.muted} style={{ marginTop: 2, marginBottom: 8 }}>
+          Chỉ tìm kiếm tên địa điểm công cộng. Không nhập thông tin cá nhân hoặc dữ liệu bí mật.
+        </Label>
+        {mapSearchMessage ? (
+          <InfoBanner icon="information-circle-outline">{mapSearchMessage}</InfoBanner>
+        ) : null}
+        {mapSearchResults.length > 1 ? (
+          <Card style={{ marginBottom: 12 }}>
+            <Label size={12} weight="bold" style={{ marginBottom: 8 }}>
+              Kết quả tìm kiếm ({mapSearchResults.length})
+            </Label>
+            {mapSearchResults.map((res, idx) => (
+              <Pressable
+                key={`${res.lat}-${res.lng}-${idx}`}
+                onPress={() => selectSearchResult(res)}
+                style={{ paddingVertical: 8 }}
+              >
+                <Label size={13} weight="medium" color={colors.primaryDark}>
+                  {res.displayName}
+                </Label>
+              </Pressable>
+            ))}
+            {externalResultsAttribution ? (
+              <View
+                style={{
+                  marginTop: 6,
+                  paddingTop: 6,
+                  borderTopWidth: 1,
+                  borderTopColor: colors.border,
+                  flexDirection: 'row',
+                  flexWrap: 'wrap',
+                  gap: 6,
+                  alignItems: 'center',
+                }}
+              >
+                <Label size={11} color={colors.muted}>
+                  {externalResultsAttribution}
+                </Label>
+                {isOsmAttribution(externalResultsAttribution) ? (
+                  <Pressable accessibilityRole="link" onPress={openOsmCopyright}>
+                    <Label size={11} color={colors.primaryDark}>
+                      Bản quyền OpenStreetMap
+                    </Label>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
+          </Card>
+        ) : null}
+        <View style={{ flexDirection: 'row', gap: 7, marginBottom: 10 }}>
           {['Tất cả', 'Trong nhà', 'Ngoài trời'].map((x) => (
             <Pill key={x} title={x} selected={filter === x} onPress={() => setFilter(x)} />
           ))}
@@ -121,49 +220,73 @@ export function ExploreScreen() {
             />
           ))}
         </ScrollView>
-        <View
-          style={{
-            height: 340,
-            backgroundColor: '#F5F5F5',
-            borderRadius: 16,
-            overflow: 'hidden',
-            marginBottom: 14,
-          }}
-        >
-          <View
-            style={{
-              position: 'absolute',
-              left: '55%',
-              width: 45,
-              top: -15,
-              height: 380,
-              backgroundColor: '#C8E4ED',
-              transform: [{ rotate: '16deg' }],
-            }}
-          />
-          {mapPlaces.map((p, i) => (
-            <Pressable
-              key={p.id}
-              onPress={() => navigate('place', p.id)}
-              style={{
-                position: 'absolute',
-                left: `${[18, 72, 35, 78, 20][i]}%`,
-                top: `${[34, 14, 57, 78, 12][i]}%`,
-                alignItems: 'center',
-              }}
-            >
-              <Ionicons name="location" size={29} color={colors.primary} />
-              <Label size={10} weight="bold">
-                {p.name.replace('Bảo tàng Điêu khắc ', 'BT ')}
-              </Label>
-            </Pressable>
-          ))}
-        </View>
-        <Label size={12} color={colors.muted} style={{ marginBottom: 12 }}>
-          Bản đồ sơ đồ · Vị trí mang tính minh họa
-        </Label>
-        {featuredPlace ? (
-          <PlaceRow place={featuredPlace} onPress={() => navigate('place', featuredPlace.id)} />
+        <InteractiveMap
+          markers={mapMarkers}
+          selectedPin={selectedMapPin}
+          defaultCenter={danangCenter}
+          resetTrigger={resetTrigger}
+          onSelectPin={selectMapPin}
+        />
+        {selectedMapPin ? (
+          <Card>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+              <Pill
+                title={selectedMapPin.isSearchResult ? 'Điểm tìm kiếm' : 'Di sản Đà Nẵng'}
+                tone={selectedMapPin.isSearchResult ? 'blue' : 'orange'}
+              />
+            </View>
+            <Label size={16} weight="bold">
+              {selectedMapPin.title}
+            </Label>
+            <Label size={12} color={colors.muted} style={{ marginTop: 4, marginBottom: 8 }}>
+              {selectedMapPin.subtitle}
+            </Label>
+            {selectedMapPin.isSearchResult && selectedMapPin.attribution ? (
+              <View
+                style={{
+                  flexDirection: 'row',
+                  flexWrap: 'wrap',
+                  gap: 6,
+                  alignItems: 'center',
+                  marginBottom: 10,
+                }}
+              >
+                <Label size={11} color={colors.muted}>
+                  {selectedMapPin.attribution}
+                </Label>
+                {isOsmAttribution(selectedMapPin.attribution) ? (
+                  <Pressable accessibilityRole="link" onPress={openOsmCopyright}>
+                    <Label size={11} color={colors.primaryDark}>
+                      Bản quyền OpenStreetMap
+                    </Label>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <Button
+                title="Chỉ đường"
+                icon="navigate-outline"
+                onPress={() => openDirections(selectedMapPin.lat, selectedMapPin.lng)}
+                style={{ flex: 1, minHeight: 42 }}
+              />
+              {selectedMapPin.placeId ? (
+                <Button
+                  title="Xem chi tiết"
+                  kind="secondary"
+                  onPress={() => navigate('place', selectedMapPin.placeId)}
+                  style={{ flex: 1, minHeight: 42 }}
+                />
+              ) : null}
+            </View>
+          </Card>
+        ) : mapMarkers.length > 0 ? (
+          <Card>
+            <Label weight="bold">Tổng quan Đà Nẵng</Label>
+            <Label size={12} color={colors.muted} style={{ marginTop: 4 }}>
+              Chạm vào một điểm đánh dấu trên bản đồ để xem thông tin hoặc mở chỉ đường Google Maps.
+            </Label>
+          </Card>
         ) : (
           <Card>
             <Label color={colors.muted}>Không có địa điểm phù hợp bộ lọc.</Label>
@@ -200,7 +323,7 @@ export function ExploreScreen() {
             title="Xem bản đồ"
             kind="secondary"
             icon="map-outline"
-            onPress={() => navigate('map')}
+            onPress={() => navigate('map', place.id)}
             style={{ flex: 1 }}
           />
         </View>

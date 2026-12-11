@@ -7,6 +7,9 @@
       "distribution": "internal",
       "android": {
         "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://danangacy-api-test-replace-with-cloud-run-url.run.app"
       }
     }
   }

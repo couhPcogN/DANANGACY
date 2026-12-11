@@ -1626,3 +1626,24 @@ test('23. F-06: Delete rollback on middle item restores exact original index and
   assert.equal(restoredB.syncStatus, 'error');
   assert.equal(restoredB.remoteId, 102);
 });
+
+test('validateStops allows same placeId across different days/slots and rejects overlapping same-day stops', () => {
+  const { validateStops } = loadTs('src/features/itinerary/schemas.ts');
+  const validMultiDay = validateStops(
+    [
+      { placeId: 'cham', dayIndex: 1, start: '08:00', end: '09:30' },
+      { placeId: 'cham', dayIndex: 2, start: '10:00', end: '11:30' },
+    ],
+    2,
+  );
+  assert.equal(validMultiDay, null);
+
+  const overlapSameDay = validateStops(
+    [
+      { placeId: 'cham', dayIndex: 1, start: '08:00', end: '09:30' },
+      { placeId: 'son-tra', dayIndex: 1, start: '09:00', end: '10:30' },
+    ],
+    1,
+  );
+  assert.match(overlapSameDay, /trùng/);
+});

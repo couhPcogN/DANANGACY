@@ -39,9 +39,7 @@ export function GameScreen() {
     quizCompleted,
     points,
     selectAnswer,
-    rewardRedeemed,
     completionAwarded,
-    notify,
     visibleGameTab,
     voucherFilter,
     setVoucherFilter,
@@ -51,6 +49,14 @@ export function GameScreen() {
     backendResult,
     submitting,
     isGuest,
+    offers,
+    selectedOffer,
+    openOfferDetail,
+    claimedOfferIds,
+    activeClaims,
+    usedClaims,
+    lastClaim,
+    redeeming,
   } = useGameViewModel();
 
   if (route.name === 'game' || route.name === 'rewards')
@@ -128,9 +134,11 @@ export function GameScreen() {
           </>
         ) : (
           <RewardsContent
-            onOpen={() => navigate('rewardDetail')}
+            offers={offers}
+            claimedOfferIds={claimedOfferIds}
+            isGuest={isGuest}
+            onSelectOffer={openOfferDetail}
             points={points}
-            onUnavailable={notify}
           />
         )}
       </Screen>
@@ -388,14 +396,22 @@ export function GameScreen() {
       </Screen>
     );
 
-  if (route.name === 'rewardDetail')
+  if (route.name === 'rewardDetail') {
+    const alreadyClaimed = claimedOfferIds.includes(selectedOffer.id);
     return (
       <Screen
         bottom={
           <Button
-            title="Đổi ưu đãi · 100 điểm"
+            title={
+              redeeming
+                ? 'Đang đổi ưu đãi...'
+                : alreadyClaimed
+                  ? 'Đã đổi ưu đãi này'
+                  : `Đổi ưu đãi · ${selectedOffer.pointsCost} điểm`
+            }
             icon="ticket-outline"
             onPress={redeemSelectedReward}
+            disabled={redeeming}
           />
         }
       >
@@ -413,43 +429,48 @@ export function GameScreen() {
           }}
         >
           <Ionicons name="cafe-outline" size={42} color={colors.primaryDark} />
-          <Label size={34} weight="bold" color={colors.primaryDark}>
-            GIẢM 20%
+          <Label size={28} weight="bold" color={colors.primaryDark} style={{ textAlign: 'center' }}>
+            {selectedOffer.title}
           </Label>
-          <Label color={colors.primaryDark} size={12} weight="bold">
-            Ưu đãi mô phỏng
+          <Label color={colors.primaryDark} size={12} weight="bold" style={{ marginTop: 6 }}>
+            {isGuest ? 'Ưu đãi mô phỏng' : selectedOffer.merchantName}
           </Label>
         </View>
         <Label size={21} weight="bold">
-          Cà phê bên sông Hàn
+          {selectedOffer.title}
         </Label>
         <Label color={colors.muted} style={{ marginVertical: 17 }}>
-          Một khoảng nghỉ nhẹ nhàng trong hành trình khám phá Đà Nẵng.
+          {selectedOffer.description}
         </Label>
         <Card>
-          <Label weight="bold">100 điểm để đổi</Label>
+          <Label weight="bold">{selectedOffer.pointsCost} điểm để đổi</Label>
           <Label size={12} color={colors.muted}>
-            Bạn có {points} điểm · Còn {Math.max(0, points - 100)} điểm sau khi đổi
+            Bạn có {points} điểm · Còn {Math.max(0, points - selectedOffer.pointsCost)} điểm sau khi
+            đổi
           </Label>
           <Label weight="bold" style={{ marginTop: 15 }}>
-            Hiệu lực mô phỏng: 30 ngày
+            Số lượng còn lại: {selectedOffer.remainingStock}
           </Label>
           <Label size={12} color={colors.muted}>
-            Tính từ ngày đổi ưu đãi.
+            Mỗi tài khoản chỉ đổi tối đa 1 lần cho ưu đãi này.
           </Label>
         </Card>
         <SectionTitle title="Điều kiện sử dụng" />
         <Label size={13} color={colors.muted}>
-          Giảm 20% cho 1 đồ uống, tối đa 30.000đ. Mỗi mã dùng 1 lần; không quy đổi thành tiền hoặc
-          cộng dồn ưu đãi.
+          Áp dụng tại {selectedOffer.merchantName}. Mỗi mã dùng 1 lần; không quy đổi thành tiền mặt.
         </Label>
         <InfoBanner>
-          Chỉ dùng để trải nghiệm ứng dụng. Mã mô phỏng không có giá trị thanh toán tại cửa hàng.
+          Ưu đãi phục vụ trải nghiệm ứng dụng, không có giá trị thanh toán tại cửa hàng thực tế.
         </InfoBanner>
       </Screen>
     );
+  }
 
-  if (route.name === 'redeemed')
+  if (route.name === 'redeemed') {
+    const voucherCode = lastClaim?.voucherCode ?? 'DEMO-HAN-1511';
+    const spent = lastClaim?.pointsSpent ?? selectedOffer.pointsCost;
+    const title = lastClaim?.title ?? selectedOffer.title;
+    const desc = lastClaim?.description ?? selectedOffer.description;
     return (
       <Screen
         bottom={
@@ -469,64 +490,86 @@ export function GameScreen() {
           <Label size={24} weight="bold" style={{ marginTop: 16 }}>
             Đổi ưu đãi thành công
           </Label>
-          <Pill title="Giao dịch mô phỏng" tone="green" />
+          <Pill title={isGuest ? 'Giao dịch mô phỏng' : 'Đã ghi nhận trên máy chủ'} tone="green" />
         </View>
         <Card>
-          <Label weight="bold">Cà phê bên sông Hàn</Label>
+          <Label weight="bold">{title}</Label>
           <Label size={12} color={colors.muted}>
-            Giảm 20% · 1 đồ uống
+            {desc}
           </Label>
-          <Label size={12} color={colors.muted} style={{ marginTop: 12 }}>
-            Mã mô phỏng: DEMO-HAN-1511
+          <Label size={14} weight="bold" color={colors.primaryDark} style={{ marginTop: 12 }}>
+            Mã ưu đãi: {voucherCode}
           </Label>
         </Card>
-        <InfoBanner icon="ticket-outline">Đã dùng: 100 điểm. Còn lại: {points} điểm.</InfoBanner>
+        <InfoBanner icon="ticket-outline">
+          Đã dùng: {spent} điểm. Còn lại: {points} điểm.
+        </InfoBanner>
         <InfoBanner>
           Ưu đãi đã được lưu vào Ưu đãi của tôi. Mã không có giá trị thanh toán thực tế.
         </InfoBanner>
       </Screen>
     );
+  }
 
+  const displayedClaims = voucherFilter === 'active' ? activeClaims : usedClaims;
   return (
     <Screen bottom={<Tabs active="game" />} tabs>
       <Header title="Ưu đãi của tôi" onBack={back} />
       <View style={{ flexDirection: 'row', gap: 8, marginBottom: 15 }}>
         <Pill
-          title={`Còn hiệu lực · ${rewardRedeemed ? 1 : 0}`}
+          title={`Còn hiệu lực · ${activeClaims.length}`}
           selected={voucherFilter === 'active'}
           onPress={() => setVoucherFilter('active')}
         />
         <Pill
-          title="Đã dùng · 0"
+          title={`Đã dùng · ${usedClaims.length}`}
           selected={voucherFilter === 'used'}
           onPress={() => setVoucherFilter('used')}
         />
       </View>
       <InfoBanner>
-        Ưu đãi mô phỏng · Không có giá trị thanh toán hoặc cam kết từ đối tác thực tế.
+        {isGuest
+          ? 'Ưu đãi mô phỏng · Không có giá trị thanh toán hoặc cam kết từ đối tác thực tế.'
+          : 'Danh sách mã ưu đãi đã đổi từ ví điểm tài khoản của bạn.'}
       </InfoBanner>
-      {rewardRedeemed && voucherFilter === 'active' ? (
-        <Card>
-          <Pill title="Còn hiệu lực · Mô phỏng" tone="green" />
-          <Label weight="bold" style={{ marginTop: 14 }}>
-            Cà phê bên sông Hàn
-          </Label>
-          <Label size={12} color={colors.muted}>
-            Giảm 20% · Tối đa 30.000đ
-          </Label>
-          <Label size={21} weight="bold" color={colors.primaryDark} style={{ marginVertical: 14 }}>
-            DEMO-HAN-1511
-          </Label>
-          <Label size={12} color={colors.muted}>
-            Đổi ngày 15/11/2026 · Hết hạn 15/12/2026
-          </Label>
-          <Button
-            title="Xem điều kiện ưu đãi"
-            kind="secondary"
-            onPress={() => navigate('rewardDetail')}
-            style={{ marginTop: 14 }}
-          />
-        </Card>
+      {displayedClaims.length > 0 ? (
+        displayedClaims.map((claim) => (
+          <Card key={`${claim.id}-${claim.voucherCode}`}>
+            <Pill
+              title={
+                claim.isSimulated
+                  ? 'Còn hiệu lực · Mô phỏng'
+                  : claim.status === 'ISSUED'
+                    ? 'Còn hiệu lực'
+                    : claim.status
+              }
+              tone={claim.status === 'ISSUED' ? 'green' : undefined}
+            />
+            <Label weight="bold" style={{ marginTop: 14 }}>
+              {claim.title}
+            </Label>
+            <Label size={12} color={colors.muted}>
+              {claim.description}
+            </Label>
+            <Label
+              size={21}
+              weight="bold"
+              color={colors.primaryDark}
+              style={{ marginVertical: 14 }}
+            >
+              {claim.voucherCode}
+            </Label>
+            <Label size={12} color={colors.muted}>
+              {claim.merchantName} · Đã đổi {claim.pointsSpent} điểm
+            </Label>
+            <Button
+              title="Xem điều kiện ưu đãi"
+              kind="secondary"
+              onPress={() => openOfferDetail(claim.offerId)}
+              style={{ marginTop: 14 }}
+            />
+          </Card>
+        ))
       ) : (
         <Card>
           <Label color={colors.muted}>Chưa có ưu đãi trong mục này.</Label>

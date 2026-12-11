@@ -71,13 +71,14 @@ export function useItineraryViewModel() {
         draft.stops.map((s, i) =>
           i === selectedStop ? { ...s, start: startTime, end: endTime } : s,
         ),
+        draft.duration,
       )
     : null;
   const applyTime = () => {
     const stops = draft.stops.map((s, i) =>
       i === selectedStop ? { ...s, start: startTime, end: endTime } : s,
     );
-    const error = validateStops(stops);
+    const error = validateStops(stops, draft.duration);
     if (error) return notify(error);
     setDraft({ ...draft, stops });
     setEditingTime(false);
@@ -123,7 +124,7 @@ export function useItineraryViewModel() {
   };
   const submitDraft = async () => {
     if (isSavingRef.current || isSaving) return;
-    const error = validateStops(draft.stops);
+    const error = validateStops(draft.stops, draft.duration);
     if (error) return notify(error);
     if (!draft.title.trim() || !isValidVietnamDate(draft.date)) {
       return notify('Vui lòng nhập tên lịch trình và ngày theo DD/MM/YYYY.');
@@ -146,7 +147,7 @@ export function useItineraryViewModel() {
   };
   const submitEdit = async () => {
     if (isSavingRef.current || isSaving) return;
-    const error = validateStops(draft.stops);
+    const error = validateStops(draft.stops, draft.duration);
     if (error) return notify(error);
     if (!isValidVietnamDate(draft.date)) {
       return notify('Ngày không hợp lệ. Dùng định dạng DD/MM/YYYY.');

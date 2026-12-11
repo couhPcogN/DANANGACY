@@ -17,6 +17,7 @@ type FieldProps = {
   autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
   autoCorrect?: boolean;
   returnKeyType?: 'done' | 'next' | 'search' | 'go';
+  onSubmitEditing?: () => void;
   textContentType?:
     | 'none'
     | 'emailAddress'
@@ -38,6 +39,7 @@ export function Field({
   autoCapitalize,
   autoCorrect,
   returnKeyType = 'done',
+  onSubmitEditing,
   textContentType,
 }: FieldProps) {
   const normalizedAutoCapitalize =
@@ -65,6 +67,7 @@ export function Field({
           autoCapitalize={normalizedAutoCapitalize}
           autoCorrect={normalizedAutoCorrect}
           returnKeyType={returnKeyType}
+          onSubmitEditing={onSubmitEditing}
           textContentType={textContentType}
           multiline={multiline}
           style={[styles.input, multiline && { height: 76, textAlignVertical: 'top' }]}

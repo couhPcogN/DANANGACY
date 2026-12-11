@@ -16,6 +16,10 @@ import type { Itinerary } from '../../features/itinerary/types';
 import { ProfileProvider, useProfileModel } from '../../features/profile/providers/ProfileProvider';
 import { appStateRepository } from '../../services/storage/appStateRepository';
 import type { SavedAppState } from '../../services/storage/appStateRepository';
+import { tokenStorage } from '../../services/storage/tokenStorage';
+import { authService } from '../../services/api/authService';
+import { gameService } from '../../services/api/gameService';
+import { placeService } from '../../services/api/placeService';
 import {
   GUEST_ITINERARIES_KEY,
   getAccountStorageKey,
@@ -124,13 +128,53 @@ function RemoteItinerarySyncTrigger() {
 
 function PersistLocalState({ children }: { children: ReactNode }) {
   const { signedIn, token, user } = useAuthModel();
-  const { name, email, phone } = useProfileModel();
-  const { favorites } = useFavoritesModel();
+  const { name, email, phone, updateProfile } = useProfileModel();
+  const { favorites, setFavorites } = useFavoritesModel();
   const { itineraries } = useItineraryModel();
-  const { quizCompleted, quizAnswers, points, rewardRedeemed } = useGameModel();
+  const { quizCompleted, quizAnswers, points, rewardRedeemed, setPoints } = useGameModel();
 
   const accountCtx: AccountContext = { signedIn, user };
   const currentAccountKey = getAccountStorageKey(accountCtx);
+
+  // Đồng bộ ngay token vào SecureStore khi trạng thái đăng nhập thay đổi
+  useEffect(() => {
+    if (signedIn && token) {
+      tokenStorage.setToken(token).catch(() => {});
+    } else {
+      tokenStorage.clearToken().catch(() => {});
+    }
+  }, [signedIn, token]);
+
+  // Đồng bộ hồ sơ, yêu thích và ví điểm từ backend khi có phiên đăng nhập hợp lệ
+  useEffect(() => {
+    if (!signedIn || !token) return;
+    let active = true;
+
+    Promise.allSettled([
+      authService.getMe(token),
+      placeService.fetchFavorites(token),
+      gameService.fetchWallet(token),
+    ]).then(([meRes, favRes, walletRes]) => {
+      if (!active) return;
+      if (meRes.status === 'fulfilled' && meRes.value) {
+        updateProfile({
+          name: meRes.value.display_name,
+          email: meRes.value.email ?? '',
+          phone: meRes.value.phone ?? '',
+        });
+      }
+      if (favRes.status === 'fulfilled' && Array.isArray(favRes.value)) {
+        setFavorites(favRes.value.map((item) => item.slug));
+      }
+      if (walletRes.status === 'fulfilled' && walletRes.value) {
+        setPoints(walletRes.value.balance_points);
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [signedIn, token]);
 
   // Lưu trữ dữ liệu với debouncing và tuần tự hoá an toàn qua Persistence Coordinator
   useEffect(() => {
@@ -140,7 +184,6 @@ function PersistLocalState({ children }: { children: ReactNode }) {
       appStateRepository
         .save({
           signedIn,
-          token,
           user,
           name,
           email,
@@ -186,12 +229,32 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    appStateRepository
-      .load()
-      .then(async (saved) => {
+    Promise.all([appStateRepository.load(), tokenStorage.getToken()])
+      .then(async ([saved, secureToken]) => {
         if (!active) return;
         const state = saved ?? {};
-        const isActuallySignedIn = Boolean(state.signedIn === true && state.token);
+        let resolvedToken = secureToken;
+        // Migrate legacy plaintext token out of AsyncStorage into SecureStore on first boot.
+        if (!resolvedToken && typeof state.token === 'string' && state.token.trim()) {
+          resolvedToken = state.token.trim();
+          await tokenStorage.setToken(resolvedToken).catch(() => {});
+          await appStateRepository
+            .save({
+              signedIn: Boolean(state.signedIn),
+              user: state.user ?? null,
+              name: state.name ?? 'Khách tham quan',
+              email: state.email ?? '',
+              phone: state.phone ?? '',
+              favorites: Array.isArray(state.favorites) ? state.favorites : [],
+              itineraries: state.itineraries,
+              quizCompleted: Boolean(state.quizCompleted),
+              quizAnswers: Array.isArray(state.quizAnswers) ? state.quizAnswers : [],
+              points: typeof state.points === 'number' ? state.points : 120,
+              rewardRedeemed: Boolean(state.rewardRedeemed),
+            })
+            .catch(() => {});
+        }
+        const isActuallySignedIn = Boolean(state.signedIn === true && resolvedToken);
         const authCtx: AccountContext = {
           signedIn: isActuallySignedIn,
           user: isActuallySignedIn ? state.user : null,
@@ -199,7 +262,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const key = getAccountStorageKey(authCtx);
         const itins = await itineraryStorage.loadItinerariesForAccount(authCtx);
         if (active) {
-          setInitial(state);
+          setInitial({ ...state, token: isActuallySignedIn ? resolvedToken : null });
           setInitialAccountKey(key);
           setInitialItineraries(itins);
         }

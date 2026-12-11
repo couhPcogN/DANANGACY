@@ -17,19 +17,25 @@ export function useAuthViewModel() {
   const auth = useAuthModel();
   const profile = useProfileModel();
 
-  const [fullName, setFullName] = useState(profile.name || 'Người dùng Đà Nẵng');
-  const [email, setEmail] = useState(
-    profile.email?.includes('@') ? profile.email : 'han_danang@danangacy.vn',
+  const [fullName, setFullName] = useState(
+    profile.name && profile.name !== 'Khách tham quan' ? profile.name : '',
   );
-  const [password, setPassword] = useState('SecurePassword123');
-  const [confirm, setConfirm] = useState('SecurePassword123');
-  const [code, setCode] = useState('123456');
+  const [email, setEmail] = useState(profile.email?.includes('@') ? profile.email : '');
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [code, setCode] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
+  const fillDemoCredentials = () => {
+    if (typeof __DEV__ === 'undefined' || !__DEV__) return;
+    setEmail('han_danang@danangacy.vn');
+    setPassword('SecurePassword123');
+  };
+
   const submitLogin = async () => {
-    if (!email.includes('@') || password.length < 8) {
-      notify('Vui lòng nhập email hợp lệ và mật khẩu ít nhất 8 ký tự.');
+    if (!email.includes('@') || password.length < 6) {
+      notify('Vui lòng nhập email hợp lệ và mật khẩu ít nhất 6 ký tự.');
       return;
     }
     setLoading(true);
@@ -51,8 +57,8 @@ export function useAuthViewModel() {
   };
 
   const submitRegistration = async () => {
-    if (!fullName.trim() || !email.includes('@') || password.length < 8 || password !== confirm) {
-      notify('Kiểm tra họ tên, email và hai mật khẩu trước khi đăng ký.');
+    if (!fullName.trim() || !email.includes('@') || password.length < 6 || password !== confirm) {
+      notify('Kiểm tra họ tên, email và hai mật khẩu (tối thiểu 6 ký tự) trước khi đăng ký.');
       return;
     }
     setLoading(true);
@@ -78,13 +84,14 @@ export function useAuthViewModel() {
   const verifyCode = () =>
     code.length === 6 ? navigate('reset') : notify('Mã xác nhận gồm 6 chữ số.');
   const submitPasswordReset = () =>
-    password.length >= 8 && password === confirm
-      ? (notify('Đã đặt lại mật khẩu trong bản demo.'), navigate('login'))
-      : notify('Hai mật khẩu chưa trùng khớp hoặc quá ngắn.');
+    password.length >= 6 && password === confirm
+      ? (notify('Tính năng Demo / Sắp ra mắt: Đã mô phỏng đặt lại mật khẩu.'), navigate('login'))
+      : notify('Hai mật khẩu chưa trùng khớp hoặc dưới 6 ký tự.');
 
   return {
     tab,
     loading,
+    fillDemoCredentials,
     submitLogin,
     submitRegistration,
     requestResetCode,

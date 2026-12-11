@@ -329,6 +329,21 @@ test('local persistence migrates legacy itineraries without losing other feature
   assert.equal(restored.getSnapshot().itineraries[0].id, itinerary.id);
   stored = JSON.stringify({ itineraries: [], trips: [itinerary] });
   assert.deepEqual((await appStateRepository.load()).itineraries, []);
+
+  // Ensure plaintext token is stripped when saving into danangacy.demo.v1 (BUG-W5-02)
+  await appStateRepository.save({
+    signedIn: true,
+    token: 'plaintext-secret-jwt',
+    name: 'Saved profile',
+    email: 'a@b.vn',
+    phone: '',
+    favorites: [],
+    quizCompleted: false,
+    quizAnswers: [],
+    points: 0,
+    rewardRedeemed: false,
+  });
+  assert.equal('token' in JSON.parse(stored), false);
 });
 
 test('Views and repositories preserve MVVM dependency boundaries', () => {

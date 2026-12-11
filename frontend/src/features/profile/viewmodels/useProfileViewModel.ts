@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigationViewModel } from '../../../app/navigation/NavigationProvider';
 import { notify } from '../../../shared/utils/notify';
 import type { RouteName } from '../../../app/navigation/types';
@@ -17,12 +17,14 @@ export function useProfileViewModel() {
   const { name, email, phone, updateProfile } = useProfileModel();
   const auth = useAuthModel();
   const { signedIn, token } = auth;
-  const { favorites, toggleFavorite } = useFavoritesModel();
-  const { points, rewardRedeemed, quizCompleted } = useGameModel();
+  const { favorites, toggleFavorite, setFavorites } = useFavoritesModel();
+  const { points, rewardRedeemed, quizCompleted, setPoints } = useGameModel();
   const { itineraries } = useItineraryModel();
   const logout = () => {
     auth.logout();
     updateProfile({ name: 'Khách tham quan', email: '', phone: '' });
+    setFavorites(['cham', 'son-tra', 'cau-rong']);
+    setPoints(120);
     notify('Đã đăng xuất tài khoản. Đang ở giao diện Khách.');
     reset({ name: 'home' });
   };
@@ -31,10 +33,17 @@ export function useProfileViewModel() {
   const [draftName, setDraftName] = useState(name);
   const [draftEmail, setDraftEmail] = useState(email);
   const [draftPhone, setDraftPhone] = useState(phone);
+  const [savingProfile, setSavingProfile] = useState(false);
   const [backendUrl, setBackendUrl] = useState('');
   const [backendChecking, setBackendChecking] = useState(false);
   const [backendResult, setBackendResult] = useState('');
   const [backendFailed, setBackendFailed] = useState(false);
+
+  useEffect(() => {
+    setDraftName(name);
+    setDraftEmail(email);
+    setDraftPhone(phone);
+  }, [name, email, phone]);
 
   const checkBackend = async () => {
     if (backendChecking) return;
@@ -54,21 +63,49 @@ export function useProfileViewModel() {
     }
   };
 
-  const handleToggleFavorite = (id: string) => {
+  const handleToggleFavorite = async (id: string) => {
     toggleFavorite(id);
     if (token) {
-      placeService.toggleFavorite(id, token).catch(() => {});
+      const res = await placeService.toggleFavorite(id, token);
+      if (!res) {
+        toggleFavorite(id);
+        notify('Không thể đồng bộ yêu thích lên máy chủ. Vui lòng thử lại.');
+      }
     }
   };
 
-  const saveProfile = () => {
-    if (!draftName.trim() || !draftEmail.includes('@'))
-      return notify('Họ tên hoặc email không hợp lệ.');
-    updateProfile({ name: draftName.trim(), email: draftEmail.trim(), phone: draftPhone.trim() });
-    if (token) {
-      authService.updateProfile(draftName.trim(), token).catch(() => {});
+  const saveProfile = async () => {
+    if (savingProfile) return;
+    if (!draftName.trim() || !draftEmail.includes('@')) {
+      notify('Họ tên hoặc email không hợp lệ.');
+      return;
     }
-    notify('Đã lưu thông tin hồ sơ.');
+    const cleanName = draftName.trim();
+    const cleanEmail = draftEmail.trim();
+    const cleanPhone = draftPhone.trim();
+
+    if (token) {
+      setSavingProfile(true);
+      try {
+        const updated = await authService.updateProfile(cleanName, token, cleanPhone);
+        updateProfile({
+          name: updated.display_name,
+          email: updated.email ?? cleanEmail,
+          phone: updated.phone ?? cleanPhone,
+        });
+        notify('Đã lưu và đồng bộ thông tin hồ sơ.');
+        back();
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : 'Không thể cập nhật hồ sơ lên máy chủ.';
+        notify(msg);
+      } finally {
+        setSavingProfile(false);
+      }
+      return;
+    }
+
+    updateProfile({ name: cleanName, email: cleanEmail, phone: cleanPhone });
+    notify('Đã lưu thông tin hồ sơ trên thiết bị.');
     back();
   };
 
@@ -94,6 +131,7 @@ export function useProfileViewModel() {
     openSection,
 
     saveProfile,
+    savingProfile,
     route,
     back,
     navigate,

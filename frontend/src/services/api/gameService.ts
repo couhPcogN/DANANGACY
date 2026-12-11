@@ -39,6 +39,8 @@ export type BackendVoucherOffer = {
   points_cost: number;
   total_stock: number;
   remaining_stock: number;
+  valid_from?: string;
+  valid_until?: string;
   status: string;
 };
 
@@ -50,6 +52,13 @@ export type BackendVoucherClaim = {
   status: string;
   issued_at: string;
   expires_at: string;
+  used_at?: string | null;
+  offer_snapshot?: {
+    title?: string;
+    description?: string | null;
+    merchant_name?: string | null;
+    points_cost?: number;
+  };
 };
 
 export type DisplayQuizQuestion = {
@@ -169,19 +178,47 @@ export const gameService = {
     }
   },
 
+  async claimVoucherOrThrow(offerId: number, token: string): Promise<BackendVoucherClaim> {
+    const res = await fetch(`${API_BASE_URL}/api/vouchers/${offerId}/claim`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    if (!res.ok) {
+      let detail = `Không thể đổi ưu đãi (HTTP ${res.status}).`;
+      try {
+        const data = await res.json();
+        if (typeof data?.detail === 'string') {
+          detail = data.detail;
+        }
+      } catch {
+        // Keep fallback error message
+      }
+      throw new Error(detail);
+    }
+    return await res.json();
+  },
+
   async claimVoucher(offerId: number, token?: string): Promise<BackendVoucherClaim | null> {
     try {
-      const res = await fetch(`${API_BASE_URL}/api/vouchers/${offerId}/claim`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-      });
-      if (!res.ok) return null;
-      return await res.json();
+      if (!token) return null;
+      return await this.claimVoucherOrThrow(offerId, token);
     } catch {
       return null;
+    }
+  },
+
+  async fetchMyClaims(token: string): Promise<BackendVoucherClaim[]> {
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/vouchers/my-claims`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return [];
+      return await res.json();
+    } catch {
+      return [];
     }
   },
 
