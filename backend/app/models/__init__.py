@@ -1,5 +1,6 @@
 from app.models.destination import Destination
 from app.models.favorite import Favorite
+from app.models.geocoding import GeocodingCache, GeocodingClientLimit, GeocodingProviderState
 from app.models.itinerary import Itinerary, ItineraryItem
 from app.models.quiz import (
     Quiz,
@@ -15,6 +16,9 @@ from app.models.user import User
 __all__ = [
     "Destination",
     "Favorite",
+    "GeocodingCache",
+    "GeocodingClientLimit",
+    "GeocodingProviderState",
     "Itinerary",
     "ItineraryItem",
     "PointTransaction",

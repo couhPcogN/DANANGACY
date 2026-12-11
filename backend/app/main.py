@@ -6,12 +6,17 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.api.router import router
-from app.core.config import get_settings
+from app.core.config import get_settings, validate_production_settings
 from app.core.exceptions import (
     AuthenticationError,
     DestinationNotFoundError,
     EmailAlreadyRegisteredError,
+    GeocodingRateLimitError,
+    GeocodingTimeoutError,
+    GeocodingUnavailableError,
+    GeocodingUpstreamError,
     InsufficientPointsError,
+    InvalidGeocodingQueryError,
     InvalidQuizSubmissionError,
     InvalidScheduleError,
     ItineraryConflictError,
@@ -27,6 +32,9 @@ logger = logging.getLogger(__name__)
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    validate_production_settings(settings)
+    if settings.is_production and "*" in settings.cors_origins:
+        logger.warning("CORS_ORIGINS vẫn chứa '*' trong môi trường production; hãy thu hẹp domain.")
     app = FastAPI(title=settings.app_name, version="0.1.0")
     app.add_middleware(
         CORSMiddleware,
@@ -93,6 +101,52 @@ def create_app() -> FastAPI:
     @app.exception_handler(ItineraryConflictError)
     async def version_conflict(_request: Request, exc: ItineraryConflictError) -> JSONResponse:
         return JSONResponse(status_code=409, content={"detail": str(exc)})
+
+    @app.exception_handler(InvalidGeocodingQueryError)
+    async def invalid_geocoding_query(
+        _request: Request, exc: InvalidGeocodingQueryError
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=400,
+            content={"detail": str(exc)},
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @app.exception_handler(GeocodingRateLimitError)
+    async def geocoding_rate_limit(_request: Request, exc: GeocodingRateLimitError) -> JSONResponse:
+        return JSONResponse(
+            status_code=429,
+            content={"detail": str(exc)},
+            headers={"Retry-After": str(exc.retry_after), "Cache-Control": "no-store"},
+        )
+
+    @app.exception_handler(GeocodingUpstreamError)
+    async def geocoding_upstream_error(
+        _request: Request, exc: GeocodingUpstreamError
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=502,
+            content={"detail": str(exc)},
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @app.exception_handler(GeocodingUnavailableError)
+    async def geocoding_unavailable(
+        _request: Request, exc: GeocodingUnavailableError
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=503,
+            content={"detail": str(exc)},
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @app.exception_handler(GeocodingTimeoutError)
+    async def geocoding_timeout(_request: Request, exc: GeocodingTimeoutError) -> JSONResponse:
+        return JSONResponse(
+            status_code=504,
+            content={"detail": str(exc)},
+            headers={"Cache-Control": "no-store"},
+        )
 
     @app.exception_handler(SQLAlchemyError)
     async def database_error(_request: Request, exc: SQLAlchemyError) -> JSONResponse:

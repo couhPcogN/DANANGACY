@@ -53,3 +53,27 @@ class VoucherAlreadyClaimedError(Exception):
 class VoucherOutOfStockError(Exception):
     def __init__(self) -> None:
         super().__init__("Ưu đãi này đã hết lượt đổi.")
+
+
+class InvalidGeocodingQueryError(Exception):
+    """Invalid search query or limit parameter (HTTP 400)."""
+
+
+class GeocodingRateLimitError(Exception):
+    """Inbound or app-wide outbound rate limit / cooldown active (HTTP 429)."""
+
+    def __init__(self, message: str, retry_after: int = 1) -> None:
+        super().__init__(message)
+        self.retry_after = max(1, retry_after)
+
+
+class GeocodingUpstreamError(Exception):
+    """Upstream geocoding provider returned invalid response or error (HTTP 502)."""
+
+
+class GeocodingUnavailableError(Exception):
+    """Geocoding feature disabled, coordination DB unavailable, or network failure (HTTP 503)."""
+
+
+class GeocodingTimeoutError(Exception):
+    """Upstream geocoding provider timed out (HTTP 504)."""
