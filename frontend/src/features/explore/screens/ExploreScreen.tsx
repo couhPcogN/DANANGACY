@@ -42,6 +42,9 @@ export function ExploreScreen() {
     isOsmAttribution,
     place,
     placeFound,
+    placesLoading,
+    placesError,
+    reloadPlaces,
     saved,
     route,
     navigate,
@@ -107,7 +110,8 @@ export function ExploreScreen() {
           ))
         ) : (
           <Card>
-            <Label color={colors.muted}>Không tìm thấy địa điểm phù hợp.</Label>
+            <Label color={colors.muted}>{placesLoading ? 'Đang tải điểm đến...' : placesError ?? 'Không tìm thấy địa điểm phù hợp.'}</Label>
+            {placesError ? <Button title="Thử lại" onPress={reloadPlaces} /> : null}
           </Card>
         )}
       </Screen>
@@ -298,11 +302,11 @@ export function ExploreScreen() {
   if (!placeFound || !place) {
     return (
       <Screen bottom={<Button title="Quay lại khám phá" onPress={() => tab('explore')} />}>
-        <Header title="Địa điểm không tồn tại" onBack={back} />
+        <Header title={placesLoading ? 'Đang tải địa điểm' : 'Không tìm thấy địa điểm'} onBack={back} />
         <Card>
           <Label weight="bold">Không tìm thấy địa điểm</Label>
           <Label size={13} color={colors.muted} style={{ marginTop: 8 }}>
-            Địa điểm trong liên kết không còn hoặc ID không hợp lệ.
+            {placesLoading ? "Đang tải dữ liệu từ máy chủ." : placesError ?? "Địa điểm không còn hoặc ID không hợp lệ."}
           </Label>
         </Card>
       </Screen>
@@ -320,7 +324,8 @@ export function ExploreScreen() {
             style={{ flex: 1 }}
           />
           <Button
-            title="Xem bản đồ"
+            title={Number.isFinite(place.lat) && Number.isFinite(place.lng) ? 'Xem bản đồ' : 'Chưa có tọa độ'}
+            disabled={!Number.isFinite(place.lat) || !Number.isFinite(place.lng)}
             kind="secondary"
             icon="map-outline"
             onPress={() => navigate('map', place.id)}
@@ -336,7 +341,7 @@ export function ExploreScreen() {
         action={() => toggleFavorite(place.id)}
       />
       <PlacePhoto
-        source={place.id === 'bao-tang-dn' ? undefined : place.image}
+        source={place.image}
         name={place.name}
         height={176}
       />
@@ -345,7 +350,7 @@ export function ExploreScreen() {
       </Label>
       <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>
         <Pill
-          title={place.space === 'INDOOR' ? 'Trong nhà' : 'Ngoài trời'}
+          title={place.space === 'MIXED' ? 'Trong nhà & ngoài trời' : place.space === 'INDOOR' ? 'Trong nhà' : 'Ngoài trời'}
           tone={place.space === 'INDOOR' ? 'green' : 'blue'}
         />
         <Pill title={place.category} tone="orange" />
@@ -353,17 +358,12 @@ export function ExploreScreen() {
           <Pill key={characteristic} title={characteristic} />
         ))}
       </View>
-      {place.id === 'cham' ? (
-        <Label color={colors.muted} style={{ marginBottom: 14 }}>
-          {place.description}
-        </Label>
-      ) : null}
       {aiGuide ? (
         <Card style={{ backgroundColor: '#F0F9FF', borderColor: '#BAE6FD', borderWidth: 1 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 }}>
             <Ionicons name="sparkles" size={16} color="#0284C7" />
             <Label weight="bold" size={15} color="#0369A1">
-              Gemini 3.8 Flash · Thuyết minh di sản
+              Thuyết minh di sản
             </Label>
           </View>
           <Label color="#0C4A6E" style={{ lineHeight: 20 }}>
@@ -372,33 +372,16 @@ export function ExploreScreen() {
         </Card>
       ) : null}
       <Card>
-        <Label weight="bold" size={16}>
-          {place.id === 'cham' ? 'Giới thiệu' : 'Thông tin tham quan'}
-        </Label>
-        {place.id !== 'cham' ? (
-          <>
-            <Label style={{ marginTop: 10 }}>{place.address}</Label>
-            <Label color={colors.muted}>Giờ: Kiểm tra trước khi đi</Label>
-            <Label color={colors.muted}>Vé: Kiểm tra trước khi đi</Label>
-          </>
-        ) : (
-          <Label color={colors.muted} style={{ marginTop: 10 }}>
-            Bảo tàng Điêu khắc Chăm là nơi trưng bày và bảo tồn những tác phẩm điêu khắc đặc sắc của
-            văn hóa Chăm. Với không gian trong nhà, du khách có thể chiêm ngưỡng các hiện vật, tìm
-            hiểu về nghệ thuật, tín ngưỡng và những câu chuyện đằng sau từng tác phẩm.
-          </Label>
-        )}
+        <Label weight="bold" size={16}>Giới thiệu</Label>
+        <Label color={colors.muted} style={{ marginTop: 10 }}>{place.description}</Label>
       </Card>
-      {place.id !== 'cham' ? (
-        <Card>
-          <Label weight="bold" size={16}>
-            Giới thiệu
-          </Label>
-          <Label color={colors.muted} style={{ marginTop: 10 }}>
-            {place.description}
-          </Label>
-        </Card>
-      ) : null}
+      <Card>
+        <Label weight="bold" size={16}>Thông tin tham quan</Label>
+        <Label style={{ marginTop: 10 }}>{place.area}</Label>
+        <Label color={colors.muted}>{place.address}</Label>
+        {place.estimatedVisitMinutes ? <Label color={colors.muted}>Thời gian tham quan gợi ý: {place.estimatedVisitMinutes} phút</Label> : null}
+        <Label color={colors.muted}>Giờ mở cửa và giá vé: kiểm tra trước khi đi</Label>
+      </Card>
       <Card>
         <Label weight="bold" size={16}>
           Lịch sử

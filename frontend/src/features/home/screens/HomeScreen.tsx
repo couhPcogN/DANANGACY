@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Image, Pressable, ScrollView, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, Image, PanResponder, Pressable, ScrollView, View } from 'react-native';
 import {
   Button,
   Card,
@@ -14,7 +15,63 @@ import { colors } from '../../../theme';
 import { useHomeViewModel } from '../viewmodels/useHomeViewModel';
 import { formatVietnamDate } from '../../../shared/utils/date';
 
+const CAROUSEL_SLIDES = [
+  { image: images.daNang, label: 'Đà Nẵng' },
+  { image: images.sonTra, label: 'Bán đảo Sơn Trà' },
+  { image: images.dragonBridge, label: 'Cầu Rồng' },
+  { image: images.marbleMountains, label: 'Ngũ Hành Sơn' },
+];
+const SLIDE_INTERVAL_MS = 5000;
+
 export function HomeScreen() {
+  const [activeSlide, setActiveSlide] = useState(0);
+  const fadeAnim = useRef(new Animated.Value(1)).current;
+  const activeSlideRef = useRef(0);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const isAnimRef = useRef(false);
+
+  // fnRef pattern: stable object updated each render, safe to call from PanResponder closure
+  const fnRef = useRef({ go: (_: number) => {}, resetTimer: () => {} });
+  fnRef.current.go = (newIndex: number) => {
+    if (isAnimRef.current) return;
+    isAnimRef.current = true;
+    Animated.timing(fadeAnim, { toValue: 0, duration: 420, useNativeDriver: true }).start(() => {
+      activeSlideRef.current = newIndex;
+      setActiveSlide(newIndex);
+      Animated.timing(fadeAnim, { toValue: 1, duration: 420, useNativeDriver: true }).start(() => {
+        isAnimRef.current = false;
+      });
+    });
+  };
+  fnRef.current.resetTimer = () => {
+    if (timerRef.current) clearInterval(timerRef.current);
+    timerRef.current = setInterval(() => {
+      fnRef.current.go((activeSlideRef.current + 1) % CAROUSEL_SLIDES.length);
+    }, SLIDE_INTERVAL_MS);
+  };
+
+  useEffect(() => {
+    fnRef.current.resetTimer();
+    return () => { if (timerRef.current) clearInterval(timerRef.current); };
+  }, []);
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_, { dx, dy }) =>
+        Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.5,
+      onPanResponderRelease: (_, { dx, vx }) => {
+        const n = CAROUSEL_SLIDES.length;
+        if (dx < -30 || vx < -0.5) {
+          fnRef.current.go((activeSlideRef.current + 1) % n);
+          fnRef.current.resetTimer();
+        } else if (dx > 30 || vx > 0.5) {
+          fnRef.current.go((activeSlideRef.current - 1 + n) % n);
+          fnRef.current.resetTimer();
+        }
+      },
+    })
+  ).current;
+
   const {
     navigate,
     tab,
@@ -22,13 +79,12 @@ export function HomeScreen() {
     itineraries,
     startCreate,
     recommendedPlaces,
-    quizCompleted,
-    displayQuestion,
+    placesLoading,
+    placesError,
     weather,
     aiAdvice,
     signedIn,
     goToLogin,
-    goToRegister,
   } = useHomeViewModel();
 
   return (
@@ -65,50 +121,95 @@ export function HomeScreen() {
               </Label>
             </Pressable>
           )}
-          <Pressable
-            onPress={() => (signedIn ? tab('profile') : goToLogin())}
-            style={{
-              backgroundColor: colors.warm,
-              width: 42,
-              height: 42,
-              borderRadius: 21,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <Label color={colors.primaryDark} weight="bold">
-              {signedIn ? (name.split(' ').at(-1)?.[0] ?? name[0]) : '?'}
-            </Label>
-          </Pressable>
+          {signedIn && (
+            <Pressable
+              onPress={() => tab('profile')}
+              style={{
+                backgroundColor: colors.warm,
+                width: 42,
+                height: 42,
+                borderRadius: 21,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Label color={colors.primaryDark} weight="bold">
+                {name.split(' ').at(-1)?.[0] ?? name[0]}
+              </Label>
+            </Pressable>
+          )}
         </View>
       </View>
-      <View style={{ height: 132, overflow: 'hidden', borderRadius: 16, marginBottom: 10 }}>
-        <Image source={images.daNang} resizeMode="cover" style={{ width: '100%', height: 132 }} />
-        <View style={{ position: 'absolute', left: 18, top: 10 }}>
-          <Label size={32} weight="bold" color={colors.white}>
+      <View style={{ height: 165, overflow: 'hidden', borderRadius: 16, marginBottom: 0, backgroundColor: '#111' }} {...panResponder.panHandlers}>
+        <Animated.View style={{ opacity: fadeAnim, position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
+          <Image
+            source={CAROUSEL_SLIDES[activeSlide].image}
+            resizeMode="cover"
+            style={{ width: '100%', height: 165 }}
+          />
+        </Animated.View>
+        <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.38)' }} />
+
+        <View style={{ position: 'absolute', left: 18, top: 12 }}>
+          <Label size={34} weight="bold" color={colors.white}>
             {weather.temperature}°
           </Label>
           <Label size={13} color={colors.white}>
             Đà Nẵng · {weather.conditionText}
           </Label>
         </View>
-        <View
-          style={{
-            position: 'absolute',
-            bottom: 9,
-            left: 16,
-            right: 16,
-            flexDirection: 'row',
-            justifyContent: 'space-between',
-          }}
-        >
-          {weather.hourly.map((x) => (
-            <Label key={x.time} size={12} color={colors.white}>
-              {x.label}
-            </Label>
+
+        <View style={{ position: 'absolute', top: 12, right: 14, flexDirection: 'row', gap: 5 }}>
+          {CAROUSEL_SLIDES.map((_, i) => (
+            <View
+              key={i}
+              style={{
+                width: i === activeSlide ? 16 : 6,
+                height: 6,
+                borderRadius: 3,
+                backgroundColor: i === activeSlide ? colors.white : 'rgba(255,255,255,0.5)',
+              }}
+            />
           ))}
         </View>
       </View>
+
+      {/* Dự báo theo giờ — kéo ngang để xem cả ngày */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ gap: 6, paddingVertical: 8, paddingHorizontal: 2 }}
+        style={{ flexGrow: 0, marginBottom: 6 }}
+      >
+        {weather.hourly.map((item, idx) => (
+          <View
+            key={item.time}
+            style={{
+              width: 56,
+              backgroundColor: idx === 0 ? colors.warm : colors.subtle,
+              borderRadius: 14,
+              paddingVertical: 10,
+              paddingHorizontal: 4,
+              alignItems: 'center',
+              borderWidth: 1,
+              borderColor: idx === 0 ? colors.warmBorder : colors.border,
+            }}
+          >
+            <Label size={11} color={idx === 0 ? colors.primaryDark : colors.muted} weight={idx === 0 ? 'bold' : 'normal'}>
+              {item.time}
+            </Label>
+            <Label size={18} style={{ marginVertical: 4 }}>{item.icon}</Label>
+            <Label size={13} weight="bold" color={idx === 0 ? colors.primaryDark : colors.ink}>
+              {item.temp}°
+            </Label>
+            {item.rainProbability > 20 ? (
+              <Label size={10} color={colors.info} style={{ marginTop: 2 }}>
+                {item.rainProbability}%
+              </Label>
+            ) : null}
+          </View>
+        ))}
+      </ScrollView>
       {aiAdvice ? (
         <Card
           style={{
@@ -121,55 +222,12 @@ export function HomeScreen() {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
             <Ionicons name="sparkles" size={15} color="#0284C7" />
             <Label size={12} weight="bold" color="#0369A1">
-              Gemini 3.8 Flash · Lời khuyên du lịch
+              Lời khuyên du lịch
             </Label>
           </View>
           <Label size={12} color="#0C4A6E" style={{ lineHeight: 18 }}>
             {aiAdvice}
           </Label>
-        </Card>
-      ) : null}
-      {!signedIn ? (
-        <Card
-          style={{
-            marginBottom: 10,
-            backgroundColor: '#F8FAFC',
-            borderColor: '#CBD5E1',
-            borderWidth: 1,
-          }}
-        >
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-            <View
-              style={{
-                width: 40,
-                height: 40,
-                borderRadius: 20,
-                backgroundColor: colors.warm,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <Ionicons name="person-outline" size={22} color={colors.primaryDark} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Label size={15} weight="bold">
-                Bạn đang duyệt với tư cách Khách
-              </Label>
-              <Label size={12} color={colors.muted}>
-                Đăng nhập hoặc đăng ký tài khoản để lưu lịch trình cá nhân, tích lũy điểm thưởng thử
-                thách và đổi voucher ưu đãi.
-              </Label>
-            </View>
-          </View>
-          <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
-            <Button title="Đăng nhập" onPress={goToLogin} style={{ flex: 1, minHeight: 40 }} />
-            <Button
-              title="Đăng ký tài khoản"
-              kind="secondary"
-              onPress={goToRegister}
-              style={{ flex: 1, minHeight: 40 }}
-            />
-          </View>
         </Card>
       ) : null}
       <Button title="Lên lịch trình" icon="calendar-outline" onPress={startCreate} />
@@ -243,19 +301,11 @@ export function HomeScreen() {
           </Pressable>
         ))}
       </ScrollView>
+      {recommendedPlaces.length === 0 ? <Label color={colors.muted}>{placesLoading ? 'Đang tải điểm đến...' : placesError ?? 'Chưa có điểm đến.'}</Label> : null}
       <SectionTitle title="Thử thách di sản" action="Xem thử thách" onAction={() => tab('game')} />
-      <Card onPress={() => navigate('gameIntro')}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <Image source={images.chamArtifact} style={{ width: 60, height: 60, borderRadius: 10 }} />
-          <View>
-            <Label weight="bold">Hiện vật Chăm Pa</Label>
-            <Label size={12} color={colors.primaryDark}>
-              {quizCompleted
-                ? `Đã hoàn thành · Câu ${displayQuestion}/5 · Đã nhận 50 điểm`
-                : `Tiếp tục · Câu ${displayQuestion}/5 · +50 điểm`}
-            </Label>
-          </View>
-        </View>
+      <Card onPress={() => tab('game')}>
+        <Label weight="bold">Khám phá kiến thức Đà Nẵng</Label>
+        <Label size={12} color={colors.primaryDark}>Chọn thử thách theo địa điểm và tích điểm.</Label>
       </Card>
     </Screen>
   );

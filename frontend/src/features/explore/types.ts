@@ -4,8 +4,10 @@ export type Place = {
   id: string;
   name: string;
   area: string;
-  space: 'INDOOR' | 'OUTDOOR';
-  category: 'Thiên nhiên' | 'Văn hóa' | 'Kiến trúc' | 'Lịch sử';
+  space: 'INDOOR' | 'OUTDOOR' | 'MIXED';
+  backendId?: number;
+  estimatedVisitMinutes?: number;
+  category: 'Thiên nhiên' | 'Văn hóa' | 'Kiến trúc' | 'Lịch sử' | 'Khác';
   characteristics: string[];
   image?: ImageSourcePropType;
   description: string;

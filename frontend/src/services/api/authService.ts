@@ -1,6 +1,18 @@
 import type { AuthTokenResponse, AuthUser } from '../../features/auth/types';
 import { API_BASE_URL } from '../../config/api';
 
+export type GoogleOAuthSession = {
+  authorization_url: string;
+  state: string;
+  poll_token: string;
+  expires_in: number;
+};
+
+type GoogleLinkRequired = {
+  link_required: true;
+  email: string;
+};
+
 async function handleResponse<T>(res: Response): Promise<T> {
   if (!res.ok) {
     let errorMessage = `Yêu cầu thất bại (mã ${res.status})`;
@@ -22,6 +34,40 @@ async function handleResponse<T>(res: Response): Promise<T> {
 }
 
 export const authService = {
+  async startGoogle(signal: AbortSignal): Promise<GoogleOAuthSession> {
+    if (
+      !/^https:\/\//i.test(API_BASE_URL) &&
+      !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/?$/i.test(API_BASE_URL)
+    ) {
+      throw new Error(
+        'Đăng nhập Google cần API qua HTTPS hoặc localhost. Hãy cấu hình EXPO_PUBLIC_API_URL.',
+      );
+    }
+    const res = await fetch(`${API_BASE_URL}/api/auth/google/start`, {
+      method: 'POST',
+      signal,
+    });
+    return handleResponse<GoogleOAuthSession>(res);
+  },
+
+  async pollGoogle(
+    session: GoogleOAuthSession,
+    signal: AbortSignal,
+    linkPassword?: string,
+  ): Promise<AuthTokenResponse | GoogleLinkRequired | null> {
+    const res = await fetch(`${API_BASE_URL}/api/auth/google/poll`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        state: session.state,
+        poll_token: session.poll_token,
+        link_password: linkPassword,
+      }),
+      signal,
+    });
+    return handleResponse<AuthTokenResponse | GoogleLinkRequired | null>(res);
+  },
+
   async login(email: string, password: string): Promise<AuthTokenResponse> {
     try {
       const res = await fetch(`${API_BASE_URL}/api/auth/login`, {

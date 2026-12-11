@@ -3,47 +3,26 @@ import { useNavigationViewModel } from '../../../app/navigation/NavigationProvid
 import { useProfileModel } from '../../profile/providers/ProfileProvider';
 import { useItineraryModel } from '../../itinerary/providers/ItineraryProvider';
 import { useItineraryActions } from '../../itinerary/viewmodels/useItineraryActions';
-import { placeRepository } from '../../explore/repositories/placeRepository';
+import { usePlaces } from '../../explore/repositories/usePlaces';
 import { useGameModel } from '../../game/providers/GameProvider';
 import { useAuthModel } from '../../auth/providers/AuthProvider';
 import { fetchDaNangWeather } from '../../../services/weather/weatherService';
 import type { DaNangWeather } from '../../../services/weather/weatherService';
 import { askGeminiWeatherAdvice } from '../../../services/ai/geminiService';
 
-const INITIAL_WEATHER: DaNangWeather = {
-  temperature: 28,
-  conditionText: 'Nắng nhẹ',
-  weatherCode: 1,
-  isRaining: false,
-  rainProbabilityMax: 20,
-  hourly: [
-    {
-      time: '14:00',
-      temp: 31,
-      weatherCode: 1,
-      icon: '☼',
-      label: '14:00  ☼ 31°',
-      rainProbability: 15,
-    },
-    {
-      time: '16:00',
-      temp: 30,
-      weatherCode: 2,
-      icon: '☼',
-      label: '16:00  ☼ 30°',
-      rainProbability: 20,
-    },
-    {
-      time: '18:00',
-      temp: 27,
-      weatherCode: 61,
-      icon: '☂',
-      label: '18:00  ☂ 27°',
-      rainProbability: 70,
-    },
-  ],
-  updatedAt: '',
-};
+function buildInitialWeather(): DaNangWeather {
+  // Sinh placeholder đúng timezone VN (UTC+7) để không hardcode 14/16/18
+  const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+  const nowVnMs = Date.now() + VN_OFFSET_MS;
+  const currentHourMs = Math.floor(nowVnMs / 3_600_000) * 3_600_000;
+  const hourly = Array.from({ length: 12 }, (_, i) => i + 1).map((offset) => {
+    const h = new Date(currentHourMs + offset * 3_600_000).getUTCHours();
+    const timeStr = `${String(h).padStart(2, '0')}:00`;
+    return { time: timeStr, temp: 28, weatherCode: 1, icon: '☼', label: `${timeStr}  ☼ 28°`, rainProbability: 10 };
+  });
+  return { temperature: 28, conditionText: 'Nắng nhẹ', weatherCode: 1, isRaining: false, rainProbabilityMax: 10, hourly, updatedAt: '' };
+}
+const INITIAL_WEATHER: DaNangWeather = buildInitialWeather();
 
 export function useHomeViewModel() {
   const { navigate, tab } = useNavigationViewModel();
@@ -51,11 +30,10 @@ export function useHomeViewModel() {
   const { name } = useProfileModel();
   const { itineraries } = useItineraryModel();
   const { startCreate } = useItineraryActions();
-  const { quizIndex, quizCompleted, quizAnswers, points } = useGameModel();
+  const { points } = useGameModel();
   const [weather, setWeather] = useState<DaNangWeather>(INITIAL_WEATHER);
   const [aiAdvice, setAiAdvice] = useState<string>('');
   const goToLogin = () => navigate('login');
-  const goToRegister = () => navigate('register');
 
   useEffect(() => {
     let active = true;
@@ -72,11 +50,8 @@ export function useHomeViewModel() {
     };
   }, []);
 
-  const nextQuizIndex = quizAnswers.findIndex((answer) => answer === null);
-  const displayQuestion = quizCompleted
-    ? 5
-    : Math.min(5, nextQuizIndex < 0 ? quizIndex + 1 : nextQuizIndex + 1);
-  const recommendedPlaces = placeRepository.list().slice(0, 4);
+  const { places, loading: placesLoading, error: placesError } = usePlaces();
+  const recommendedPlaces = places.slice(0, 4);
   return {
     navigate,
     tab,
@@ -84,13 +59,12 @@ export function useHomeViewModel() {
     itineraries,
     startCreate,
     recommendedPlaces,
-    quizCompleted,
-    displayQuestion,
+    placesLoading,
+    placesError,
     points,
     weather,
     aiAdvice,
     signedIn,
     goToLogin,
-    goToRegister,
   };
 }

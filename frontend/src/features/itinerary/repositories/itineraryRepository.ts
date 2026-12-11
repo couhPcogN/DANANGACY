@@ -3,19 +3,30 @@ import { defaultItinerary, initialItinerary } from '../data/demoItineraries';
 import {
   cloneItinerary,
   createSavedItinerary,
+  fitCreationStops,
+  getCreationDefaults,
   replaceOutdoorStop,
   updateItinerary,
 } from '../models/itinerary';
 import { reconcileRemoteItineraries } from '../models/itineraryReconciliation';
 import type { BackendItineraryRead } from '../../../services/api/itineraryService';
 import type { Itinerary, SyncStatus } from '../types';
+import { timeValue } from '../schemas';
 
 export const DEFAULT_PREFERENCES = ['Di sản & văn hóa', 'Bảo tàng', 'Thiên nhiên'];
+
+function newDraft(now = new Date()) {
+  const { date, start, end } = getCreationDefaults(now);
+  const draft = cloneItinerary(defaultItinerary);
+  const capacity = Math.floor((timeValue(end) - timeValue(start)) / 30);
+  const stops = fitCreationStops(draft.stops.slice(0, capacity), start, end, draft.duration) ?? [];
+  return { draft: { ...draft, date, stops }, creationWindow: { start, end } };
+}
 
 export function createItineraryRepository(initial?: Itinerary[]) {
   const store = createStore({
     itineraries: Array.isArray(initial) ? initial : [cloneItinerary(initialItinerary)],
-    draft: cloneItinerary(defaultItinerary),
+    ...newDraft(),
     editingId: null as string | null,
     selectedPreferences: [...DEFAULT_PREFERENCES],
     isRemoteRefreshing: false,
@@ -26,6 +37,12 @@ export function createItineraryRepository(initial?: Itinerary[]) {
     subscribe: store.subscribe,
     actions: {
       setDraft: (draft: Itinerary) => store.update((state) => ({ ...state, draft })),
+      setCreationWindow(patch: Partial<{ start: string; end: string }>) {
+        store.update((state) => ({
+          ...state,
+          creationWindow: { ...state.creationWindow, ...patch },
+        }));
+      },
       setPreferences(preferences: string[]) {
         store.update((state) => ({ ...state, selectedPreferences: [...preferences] }));
       },
@@ -40,11 +57,11 @@ export function createItineraryRepository(initial?: Itinerary[]) {
       resetPreferences() {
         store.update((state) => ({ ...state, selectedPreferences: [...DEFAULT_PREFERENCES] }));
       },
-      startCreate() {
+      startCreate(now = new Date()) {
         store.update((state) => ({
           ...state,
           editingId: null,
-          draft: cloneItinerary(defaultItinerary),
+          ...newDraft(now),
           selectedPreferences: [...DEFAULT_PREFERENCES],
         }));
       },

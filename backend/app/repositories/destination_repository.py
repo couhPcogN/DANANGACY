@@ -17,7 +17,7 @@ class DestinationRepository:
         offset: int = 0,
         limit: int = 50,
     ) -> list[Destination]:
-        statement = select(Destination).where(Destination.status != "ARCHIVED")
+        statement = select(Destination).where(Destination.status == "PUBLISHED")
 
         if category and category != "Tất cả":
             statement = statement.where(Destination.category == category)
@@ -25,9 +25,9 @@ class DestinationRepository:
         if environment and environment != "Tất cả":
             env_upper = environment.upper()
             if env_upper in ("INDOOR", "TRONG NHÀ"):
-                statement = statement.where(Destination.environment == "INDOOR")
+                statement = statement.where(Destination.environment.in_(("INDOOR", "MIXED")))
             elif env_upper in ("OUTDOOR", "NGOÀI TRỜI"):
-                statement = statement.where(Destination.environment == "OUTDOOR")
+                statement = statement.where(Destination.environment.in_(("OUTDOOR", "MIXED")))
 
         if search:
             search_pattern = f"%{search.strip().lower()}%"

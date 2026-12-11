@@ -5,7 +5,13 @@ export type BackendDestination = {
   slug: string;
   name: string;
   description: string | null;
-  environment: 'INDOOR' | 'OUTDOOR';
+  environment: 'INDOOR' | 'OUTDOOR' | 'MIXED';
+  area: string | null;
+  address: string | null;
+  latitude: number | string | null;
+  longitude: number | string | null;
+  image_urls: string[];
+  estimated_visit_minutes: number | null;
   category: string | null;
   status: string;
 };
@@ -21,12 +27,14 @@ export type BackendFavoriteItem = {
 
 export const placeService = {
   async fetchDestinations(): Promise<BackendDestination[]> {
-    try {
-      const res = await fetch(`${API_BASE_URL}/api/destinations`);
+    const destinations: BackendDestination[] = [];
+    for (let offset = 0; ; offset += 100) {
+      const res = await fetch(`${API_BASE_URL}/api/destinations?limit=100&offset=${offset}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return await res.json();
-    } catch {
-      return [];
+      const page: BackendDestination[] = await res.json();
+      if (!Array.isArray(page)) throw new Error('Invalid destination response');
+      destinations.push(...page);
+      if (page.length < 100) return destinations;
     }
   },
 

@@ -2,12 +2,14 @@ import { useState, useRef } from 'react';
 import { useNavigationViewModel } from '../../../app/navigation/NavigationProvider';
 import { notify } from '../../../shared/utils/notify';
 import { useItineraryModel } from '../providers/ItineraryProvider';
+import { suggestItinerary } from '../../../services/ai/geminiService';
 import { useItineraryActions } from './useItineraryActions';
 import { useFavoritesModel } from '../../explore/providers/FavoritesProvider';
 import { useAuthModel } from '../../auth/providers/AuthProvider';
 import { placeRepository } from '../../explore/repositories/placeRepository';
+import { usePlaces } from '../../explore/repositories/usePlaces';
 import { getStopName } from '../utils/getStopName';
-import { validateStops } from '../schemas';
+import { validateStops, validateVisitRange } from '../schemas';
 import type { Stop, Itinerary } from '../types';
 import { isValidVietnamDate } from '../../../shared/utils/date';
 import {
@@ -20,7 +22,7 @@ import {
   itineraryApiService,
   type BackendItineraryRead,
 } from '../../../services/api/itineraryService';
-import { cloneItinerary } from '../models/itinerary';
+import { cloneItinerary, fitCreationStops } from '../models/itinerary';
 import {
   fetchConflictRemoteSnapshot,
   orchestrateKeepLocal,
@@ -31,7 +33,15 @@ import {
 export function useItineraryViewModel() {
   const { route, back, navigate, tab, reset } = useNavigationViewModel();
   const model = useItineraryModel();
-  const { itineraries, draft, setDraft, selectedPreferences, togglePreference } = model;
+  const {
+    itineraries,
+    draft,
+    setDraft,
+    creationWindow,
+    setCreationWindow,
+    selectedPreferences,
+    togglePreference,
+  } = model;
   const isRemoteRefreshing = model.isRemoteRefreshing ?? false;
   const remoteRefreshError = model.remoteRefreshError ?? null;
   const { favorites } = useFavoritesModel();
@@ -48,6 +58,7 @@ export function useItineraryViewModel() {
   const initialLocalSnapshotRef = useRef<Itinerary | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isAISuggesting, setIsAISuggesting] = useState(false);
   const [isResolvingConflict, setIsResolvingConflict] = useState(false);
   const [conflictModalVisible, setConflictModalVisible] = useState(false);
   const [conflictItinerary, setConflictItinerary] = useState<Itinerary | null>(null);
@@ -57,6 +68,11 @@ export function useItineraryViewModel() {
   const [filter, setFilter] = useState('Sắp tới');
   const [search, setSearch] = useState('');
   const [selectedStop, setSelectedStop] = useState(0);
+  const [visitedPlaceIds, setVisitedPlaceIds] = useState<string[]>([]);
+  const toggleVisited = (placeId: string) =>
+    setVisitedPlaceIds((prev) =>
+      prev.includes(placeId) ? prev.filter((id) => id !== placeId) : [...prev, placeId],
+    );
   const [editingTime, setEditingTime] = useState(false);
   const [startTime, setStartTime] = useState('14:00');
   const [endTime, setEndTime] = useState('16:00');
@@ -120,6 +136,8 @@ export function useItineraryViewModel() {
   const continueFromInfo = () => {
     if (!draft.title.trim() || !isValidVietnamDate(draft.date))
       return notify('Vui lòng nhập tên lịch trình và ngày theo DD/MM/YYYY.');
+    const error = validateVisitRange(creationWindow.start, creationWindow.end);
+    if (error) return notify(error);
     navigate('itineraryPreferences');
   };
   const submitDraft = async () => {
@@ -172,7 +190,7 @@ export function useItineraryViewModel() {
     }
   };
 
-  const places = placeRepository.list();
+  const { places } = usePlaces();
   const availablePlaces = places.filter((place) =>
     place.name.toLocaleLowerCase('vi').includes(search.toLocaleLowerCase('vi')),
   );
@@ -181,28 +199,18 @@ export function useItineraryViewModel() {
     ...stop,
     name: getStopName(stop.placeId),
     description:
-      stop.placeId === 'cham' || stop.placeId === 'bao-tang-dn'
-        ? 'Trong nhà · Tìm hiểu di sản'
-        : 'Ngoài trời · Khám phá cảnh quan',
+      placeRepository.findById(stop.placeId)?.category ?? 'Thông tin địa điểm chưa cập nhật',
   });
   const draftStopViews = draft.stops.map(describeStop);
   const selectedStopViews = selectedItinerary?.stops.map(describeStop) ?? [];
   const hasWeatherWarning = selectedItinerary?.stops.some((stop) => stop.placeId === 'son-tra');
-  const weatherPlace = placeRepository.getById('son-tra');
-  const replacementPlace = placeRepository.getById('bao-tang-dn');
-  const museumPlace = placeRepository.getById('cham');
-  const setFirstStart = (start: string) =>
-    setDraft({
-      ...draft,
-      stops: draft.stops.map((stop, index) => (index === 0 ? { ...stop, start } : stop)),
-    });
-  const setLastEnd = (end: string) =>
-    setDraft({
-      ...draft,
-      stops: draft.stops.map((stop, index) =>
-        index === draft.stops.length - 1 ? { ...stop, end } : stop,
-      ),
-    });
+  const weatherPlace = placeRepository.findById('son-tra');
+  const replacementPlace = placeRepository.findById('bao-tang-dn');
+  const museumPlace = placeRepository.findById('cham');
+  const setFirstStart = (start: string) => setCreationWindow({ start });
+  const setLastEnd = (end: string) => setCreationWindow({ end });
+  const scheduleForCreation = (stops: Stop[]) =>
+    fitCreationStops(stops, creationWindow.start, creationWindow.end, draft.duration);
   const togglePlace = (id: string) => {
     const exists = draft.stops.some((stop) => stop.placeId === id);
     setItinerary({
@@ -217,8 +225,16 @@ export function useItineraryViewModel() {
     setItinerary({ stops: [...draft.stops, { placeId: id, start: '19:00', end: '20:00' }] });
     back();
   };
-  const reviewDraft = () =>
-    draft.stops.length ? navigate('itineraryReview') : notify('Chọn ít nhất một điểm đến.');
+  const reviewDraft = () => {
+    if (!draft.stops.length) return notify('Chọn ít nhất một điểm đến.');
+    const stops = scheduleForCreation(draft.stops);
+    if (!stops)
+      return notify(
+        'Không thể xếp các điểm trong khung giờ đã chọn. Hãy giảm số điểm hoặc mở rộng khung giờ.',
+      );
+    setItinerary({ stops });
+    navigate('itineraryReview');
+  };
 
   const removeDraftStop = (index: number) => {
     if (draft.stops.length <= 1) {
@@ -246,6 +262,38 @@ export function useItineraryViewModel() {
     } finally {
       isDeletingRef.current = false;
       setIsDeleting(false);
+    }
+  };
+
+  const applyAISuggestion = async () => {
+    if (isAISuggesting) return;
+    setIsAISuggesting(true);
+    try {
+      const result = await suggestItinerary(selectedPreferences, draft.pace, draft.duration);
+      if (!result || result.stops.length === 0) {
+        notify('Không thể tạo gợi ý lúc này. Vui lòng chọn thủ công.');
+        return;
+      }
+      const stops = scheduleForCreation(result.stops.map((s) => ({
+          placeId: s.placeId,
+          start: s.start,
+          end: s.end,
+          dayIndex: s.day as 1 | 2 | 3,
+        })));
+      if (!stops) {
+        notify('Gợi ý AI vượt quá khung giờ đã chọn. Hãy mở rộng khung giờ hoặc chọn ít điểm thủ công.');
+        return;
+      }
+      setDraft({
+        ...draft,
+        title: draft.title.trim() || result.title,
+        stops,
+      });
+      navigate('itineraryReview');
+    } catch {
+      notify('Lỗi kết nối. Vui lòng thử lại.');
+    } finally {
+      setIsAISuggesting(false);
     }
   };
 
@@ -382,6 +430,8 @@ export function useItineraryViewModel() {
   return {
     isSaving,
     isDeleting,
+    isAISuggesting,
+    applyAISuggestion,
     isRemoteRefreshing,
     remoteRefreshError,
     refreshRemoteItineraries,
@@ -407,6 +457,7 @@ export function useItineraryViewModel() {
     museumPlace,
     setFirstStart,
     setLastEnd,
+    creationWindow,
     togglePlace,
     addFavoritePlace,
     reviewDraft,
@@ -431,6 +482,9 @@ export function useItineraryViewModel() {
     search,
     setSearch,
     editingTime,
+    selectedStop,
+    visitedPlaceIds,
+    toggleVisited,
     selectedItinerary,
     selectedItineraryFound,
     setItinerary,

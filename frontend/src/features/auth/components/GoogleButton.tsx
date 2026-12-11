@@ -2,11 +2,19 @@ import { Image, View } from 'react-native';
 import { Card, Label } from '../../../shared/components';
 import { images } from '../../../config/images';
 
-type GoogleButtonProps = { title: string; onPress: () => void };
+type GoogleButtonProps = { title: string; onPress: () => void; disabled?: boolean };
 
-export function GoogleButton({ title, onPress }: GoogleButtonProps) {
+export function GoogleButton({ title, onPress, disabled }: GoogleButtonProps) {
   return (
-    <Card onPress={onPress} style={{ minHeight: 52, justifyContent: 'center', marginBottom: 0 }}>
+    <Card
+      onPress={disabled ? undefined : onPress}
+      style={{
+        minHeight: 52,
+        justifyContent: 'center',
+        marginBottom: 0,
+        opacity: disabled ? 0.6 : 1,
+      }}
+    >
       <View
         style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 }}
       >

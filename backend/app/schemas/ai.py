@@ -44,3 +44,23 @@ class AIResponse(BaseModel):
         examples=["gemini-3.8-flash"],
     )
     message: str | None = Field(default=None, description="Thông điệp bổ sung")
+
+
+class AISuggestRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    preferences: list[str] = Field(default_factory=list, max_length=10)
+    pace: str = Field(default="Cân bằng", max_length=20)
+    duration: int = Field(default=1, ge=1, le=3)
+
+
+class AISuggestStop(BaseModel):
+    slug: str
+    start: str
+    end: str
+    day: int
+
+
+class AISuggestResponse(BaseModel):
+    title: str
+    stops: list[AISuggestStop]
+    source: str

@@ -17,7 +17,7 @@ const toneColors = {
 export function InfoBanner({
   children,
   tone = 'orange',
-  icon = 'information-circle-outline',
+  icon,
 }: InfoBannerProps) {
   const { background, foreground } = toneColors[tone];
   return (
@@ -30,12 +30,14 @@ export function InfoBanner({
         },
       ]}
     >
-      <Ionicons
-        name={icon}
-        size={19}
-        color={foreground}
-        style={{ marginRight: 10, marginTop: 1 }}
-      />
+      {icon ? (
+        <Ionicons
+          name={icon}
+          size={19}
+          color={foreground}
+          style={{ marginRight: 10, marginTop: 1 }}
+        />
+      ) : null}
       <Label size={13} color={foreground} style={{ flex: 1 }}>
         {children}
       </Label>

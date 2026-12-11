@@ -1,48 +1,20 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigationViewModel } from '../../../app/navigation/NavigationProvider';
 import { notify } from '../../../shared/utils/notify';
 import { useGameModel } from '../providers/GameProvider';
-import { gameRepository } from '../repositories/gameRepository';
+import { usePlaces } from '../../explore/repositories/usePlaces';
 import { useAuthModel } from '../../auth/providers/AuthProvider';
 import {
   gameService,
   buildQuizSubmissionPayload,
-  findQuizForChallenge,
   convertBackendQuiz,
   type BackendQuiz,
+  type BackendQuizAnswerFeedback,
   type BackendQuizSubmitResult,
   type BackendVoucherClaim,
   type BackendVoucherOffer,
-  type DisplayQuizQuestion,
 } from '../../../services/api/gameService';
 import type { VoucherClaimItem, VoucherOfferItem } from '../types';
-
-const FALLBACK_OFFERS: VoucherOfferItem[] = [
-  {
-    id: 1,
-    title: 'Cà phê bên sông Hàn',
-    description: 'Giảm 20% đồ uống tại các quán cà phê ngắm cảnh sông Hàn.',
-    merchantName: 'Góc Hàn River',
-    pointsCost: 100,
-    remainingStock: 50,
-  },
-  {
-    id: 2,
-    title: 'Bưu thiếp Đà Nẵng',
-    description: 'Một bộ bưu thiếp ảnh nghệ thuật phong cảnh danh thắng Đà Nẵng.',
-    merchantName: 'Quà tặng Di sản',
-    pointsCost: 80,
-    remainingStock: 30,
-  },
-  {
-    id: 3,
-    title: 'Trải nghiệm thủ công',
-    description: 'Giảm 15% trải nghiệm tự tay tạc đá mỹ nghệ Non Nước.',
-    merchantName: 'Làng nghề Non Nước',
-    pointsCost: 150,
-    remainingStock: 20,
-  },
-];
 
 function mapOffer(offer: BackendVoucherOffer): VoucherOfferItem {
   return {
@@ -84,36 +56,52 @@ export function useGameViewModel() {
     quizAnswers,
     quizCompleted,
     points,
-    selectAnswer,
+    selectAnswer: baseSelectAnswer,
     confirmAnswer: baseConfirmAnswer,
     rewardRedeemed,
     completionAwarded,
   } = model;
 
-  const demoQuestions = gameRepository.getQuestions();
-  const [backendQuiz, setBackendQuiz] = useState<BackendQuiz | null>(null);
-  const [activeQuestions, setActiveQuestions] = useState<DisplayQuizQuestion[]>(demoQuestions);
+  const { places } = usePlaces();
+  const [quizList, setQuizList] = useState<{ token: string | null; items: BackendQuiz[] }>({
+    token,
+    items: [],
+  });
+  const quizzes = quizList.token === token ? quizList.items : [];
+  const activeToken = useRef(token);
+  activeToken.current = token;
+  const [attemptQuizId, setAttemptQuizId] = useState<number | null>(null);
+  const backendQuiz = quizzes.find((q) => String(q.id) === route.id);
+  const quizPlace = places.find((p) => p.backendId === backendQuiz?.destination_id);
+  const submittingRef = useRef(false);
+  const answerRequestRef = useRef<{ questionId: number; confirmed: boolean } | null>(null);
+  const [answerChecking, setAnswerChecking] = useState(false);
+  const [answerFeedback, setAnswerFeedback] = useState<BackendQuizAnswerFeedback | null>(null);
   const [selectedOptionsByQId, setSelectedOptionsByQId] = useState<Record<number, number>>({});
   const [backendResult, setBackendResult] = useState<BackendQuizSubmitResult | null>(null);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [quizLoading, setQuizLoading] = useState<boolean>(false);
   const [quizError, setQuizError] = useState<string | null>(null);
-  const [offers, setOffers] = useState<VoucherOfferItem[]>(FALLBACK_OFFERS);
+  const [offers, setOffers] = useState<VoucherOfferItem[]>([]);
   const [claims, setClaims] = useState<VoucherClaimItem[]>([]);
-  const [selectedOfferId, setSelectedOfferId] = useState<number>(1);
   const [lastClaim, setLastClaim] = useState<VoucherClaimItem | null>(null);
   const [redeeming, setRedeeming] = useState<boolean>(false);
 
   useEffect(() => {
+    setAnswerChecking(false);
+    return () => {
+      if (!answerRequestRef.current?.confirmed) answerRequestRef.current = null;
+    };
+  }, [route.name, route.id, token]);
+
+  useEffect(() => {
     let mounted = true;
+    activeToken.current = token;
     gameService
       .fetchVouchers()
       .then(async (remoteOffers) => {
         if (!mounted) return;
-        const nextOffers =
-          Array.isArray(remoteOffers) && remoteOffers.length > 0
-            ? remoteOffers.map(mapOffer)
-            : FALLBACK_OFFERS;
+        const nextOffers = Array.isArray(remoteOffers) ? remoteOffers.map(mapOffer) : [];
         setOffers(nextOffers);
 
         if (token) {
@@ -130,110 +118,129 @@ export function useGameViewModel() {
       })
       .catch(() => {});
 
-    if (token) {
-      setQuizLoading(true);
-      gameService
-        .fetchQuizzes()
-        .then((quizzes) => {
-          if (!mounted) return;
-          const matched = findQuizForChallenge(quizzes, 'Hiện vật Chăm Pa');
-          if (matched && matched.questions.length > 0) {
-            setBackendQuiz(matched);
-            setQuizError(null);
-            if (route.name !== 'quiz') {
-              setActiveQuestions(convertBackendQuiz(matched));
-            }
-          } else {
-            setQuizError('Không tìm thấy bài trắc nghiệm phù hợp.');
-          }
-        })
-        .catch(() => {
-          if (mounted) setQuizError('Không thể tải bài trắc nghiệm từ máy chủ.');
-        })
-        .finally(() => {
-          if (mounted) setQuizLoading(false);
-        });
-    } else {
-      setBackendQuiz(null);
+    if (!token) {
       setClaims([]);
       setLastClaim(null);
-      if (route.name !== 'quiz') {
-        setActiveQuestions(demoQuestions);
-      }
     }
+    setQuizLoading(true);
+    gameService.fetchQuizzes(token ?? undefined).then((items) => {
+      if (!mounted) return;
+      const valid = items.filter((q) => q.questions.length > 0);
+      setQuizList({ token, items: valid });
+      setQuizError(valid.length ? null : 'Chưa có thử thách hoặc không thể tải từ máy chủ.');
+    }).catch(() => {
+      if (mounted) setQuizError('Không thể tải thử thách từ máy chủ.');
+    }).finally(() => { if (mounted) setQuizLoading(false); });
     return () => {
       mounted = false;
+      activeToken.current = null;
     };
   }, [token]);
 
-  const quiz = activeQuestions;
-
+  const quiz = backendQuiz ? convertBackendQuiz(backendQuiz) : [];
   const startQuiz = () => {
-    model.startQuiz();
+    if (!backendQuiz) return;
+    if (!token) {
+      notify('Đăng nhập để làm bài và nhận điểm thưởng.');
+      navigate('login');
+      return;
+    }
+    model.startQuiz(quiz.length);
+    setAttemptQuizId(backendQuiz.id);
     setBackendResult(null);
     setSelectedOptionsByQId({});
-    if (token && backendQuiz) {
-      setActiveQuestions(convertBackendQuiz(backendQuiz));
-    } else {
-      setActiveQuestions(demoQuestions);
-    }
-    navigate('quiz');
+    answerRequestRef.current = null;
+    setAnswerChecking(false);
+    setAnswerFeedback(null);
+    setQuizError(null);
+    navigate('quiz', String(backendQuiz.id));
   };
 
-  const confirmAnswer = () => {
-    if (quizSelected !== null) {
-      const currentQ = quiz[quizIndex];
-      if (currentQ?.id && currentQ.options && currentQ.options[quizSelected]) {
-        const chosenOptId = currentQ.options[quizSelected].id;
-        setSelectedOptionsByQId((prev) => ({
-          ...prev,
-          [currentQ.id!]: chosenOptId,
-        }));
+  const selectAnswer = async (index: number) => {
+    const currentQ = quiz[quizIndex];
+    const questionId = currentQ?.id;
+    const chosenOptId = currentQ?.options?.[index]?.id;
+    if (route.name !== 'quiz' || !token || !backendQuiz || attemptQuizId !== backendQuiz.id ||
+        quizConfirmed || answerRequestRef.current || !questionId || !chosenOptId) return;
+
+    const request = { questionId, confirmed: false };
+    answerRequestRef.current = request;
+    baseSelectAnswer(index);
+    setAnswerChecking(true);
+    setQuizError(null);
+    try {
+      const feedback = await gameService.checkQuizAnswer(
+        backendQuiz.id,
+        { question_id: questionId, selected_option_id: chosenOptId },
+        token,
+      );
+      if (answerRequestRef.current !== request) return;
+      if (feedback.question_id !== questionId || feedback.selected_option_id !== chosenOptId ||
+          !currentQ.options?.some((option) => option.id === feedback.correct_option_id)) {
+        throw new Error('Invalid answer feedback');
       }
+      request.confirmed = true;
+      setSelectedOptionsByQId((prev) => ({ ...prev, [questionId]: chosenOptId }));
+      setAnswerFeedback(feedback);
+      baseConfirmAnswer();
+    } catch {
+      if (answerRequestRef.current !== request) return;
+      answerRequestRef.current = null;
+      setAnswerChecking(false);
+      setQuizError('Không thể kiểm tra đáp án. Vui lòng chọn lại để thử.');
+    } finally {
+      if (answerRequestRef.current === request) setAnswerChecking(false);
     }
-    baseConfirmAnswer();
+  };
+
+  const submitQuiz = async () => {
+    if (!token || !backendQuiz || attemptQuizId !== backendQuiz.id || submittingRef.current) return;
+    const payload = buildQuizSubmissionPayload(backendQuiz, selectedOptionsByQId);
+    if (payload.length !== quiz.length) {
+      setQuizError('Vui lòng trả lời đầy đủ các câu hỏi.');
+      return;
+    }
+    submittingRef.current = true;
+    setSubmitting(true);
+    setQuizError(null);
+    try {
+      const result = await gameService.submitQuiz(backendQuiz.id, payload, token);
+      if (activeToken.current !== token) return;
+      if (!result || result.quiz_id !== backendQuiz.id) throw new Error('Invalid quiz result');
+      setBackendResult(result);
+      setQuizList((prev) => prev.token !== token ? prev : ({
+        ...prev,
+        items: prev.items.map((item) =>
+          item.id === result.quiz_id && result.reward_received
+            ? { ...item, reward_received: true }
+            : item,
+        ),
+      }));
+      model.setQuizResult(result.balance_points, result.points_awarded);
+    } catch {
+      setQuizError('Chưa nhận được kết quả từ máy chủ. Bạn có thể thử nộp lại.');
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
+    }
   };
 
   const nextQuestion = () => {
-    const isFinished = model.nextQuestion();
-    if (isFinished) {
-      navigate('quizResult');
-      if (token && backendQuiz) {
-        setSubmitting(true);
-        (async () => {
-          try {
-            const payload = buildQuizSubmissionPayload(backendQuiz, selectedOptionsByQId);
-            if (payload.length === 0) {
-              return;
-            }
-            const result = await gameService.submitQuiz(backendQuiz.id, payload, token);
-            if (result) {
-              setBackendResult(result);
-              if (typeof result.balance_points === 'number') {
-                (model as { setQuizResult?: (pts: number, awd: number) => void }).setQuizResult?.(
-                  result.balance_points,
-                  result.points_awarded,
-                );
-              }
-            }
-          } catch {
-            // Error handled gracefully
-          } finally {
-            setSubmitting(false);
-          }
-        })();
-      }
+    if (!backendQuiz || !quizConfirmed || !answerFeedback ||
+        answerRequestRef.current?.questionId !== answerFeedback.question_id) return;
+    if (model.nextQuestion()) {
+      navigate('quizResult', String(backendQuiz.id));
+      if (!backendResult) void submitQuiz();
+    } else {
+      answerRequestRef.current = null;
+      setAnswerFeedback(null);
+      setQuizError(null);
     }
   };
 
-  const routeOfferId = route.id ? Number(route.id) : NaN;
-  const activeOfferId =
-    Number.isInteger(routeOfferId) && routeOfferId > 0 ? routeOfferId : selectedOfferId;
-  const selectedOffer =
-    offers.find((o) => o.id === activeOfferId) ?? offers[0] ?? FALLBACK_OFFERS[0];
+  const selectedOffer = offers.find((o) => o.id === Number(route.id));
 
   const openOfferDetail = (offerId: number) => {
-    setSelectedOfferId(offerId);
     navigate('rewardDetail', String(offerId));
   };
 
@@ -256,12 +263,16 @@ export function useGameViewModel() {
     : [];
 
   const effectiveClaims = token ? claims : guestClaims;
-  const claimedOfferIds = effectiveClaims.map((c) => c.offerId);
+  const claimedOfferIds = token ? claims.map((c) => c.offerId) : [];
   const activeClaims = effectiveClaims.filter((c) => c.status === 'ISSUED');
   const usedClaims = effectiveClaims.filter((c) => c.status !== 'ISSUED');
 
   const redeemSelectedReward = async () => {
-    if (redeeming) return;
+    if (redeeming || !selectedOffer) return;
+    if (selectedOffer.remainingStock <= 0) {
+      notify('Ưu đãi chưa có mã để đổi.');
+      return;
+    }
     if (token) {
       if (claimedOfferIds.includes(selectedOffer.id)) {
         notify('Bạn đã đổi ưu đãi này trước đó.');
@@ -295,22 +306,8 @@ export function useGameViewModel() {
       return;
     }
 
-    if (selectedOffer.id !== 1) {
-      notify('Vui lòng đăng nhập để đổi ưu đãi này từ máy chủ.');
-      return;
-    }
-    if (rewardRedeemed) {
-      notify('Bạn đã đổi ưu đãi này.');
-      return;
-    }
-    if (points < 100) {
-      notify('Bạn chưa đủ 100 điểm.');
-      return;
-    }
-    if (model.redeemReward()) {
-      setLastClaim(null);
-      navigate('redeemed', '1');
-    }
+    notify('Vui lòng đăng nhập để đổi ưu đãi này từ máy chủ.');
+    navigate('login');
   };
 
   const [gameTab, setGameTab] = useState<'challenge' | 'rewards'>(
@@ -318,43 +315,27 @@ export function useGameViewModel() {
   );
   const visibleGameTab = route.name === 'rewards' ? 'rewards' : gameTab;
   const [voucherFilter, setVoucherFilter] = useState<'active' | 'used'>('active');
-  const current = quiz[quizIndex] || quiz[0] || demoQuestions[0];
+  const current = quiz[quizIndex];
 
-  // Backend is authoritative for score when available
-  const score = backendResult
-    ? backendResult.correct_count
-    : quizAnswers.filter((answer, index) => quiz[index] && answer === quiz[index].correct).length;
-
-  const nextQuizIndex = quizAnswers.findIndex((answer) => answer === null);
-  const displayQuestion = quizCompleted
-    ? quiz.length
-    : Math.min(quiz.length, (nextQuizIndex < 0 ? quiz.length - 1 : nextQuizIndex) + 1);
-
-  const names = gameRepository.getChallengeNames();
   const selectGameTab = (value: 'challenge' | 'rewards') => {
     if (value === 'challenge' && route.name === 'rewards') tab('game');
     else setGameTab(value);
   };
-  const openChallenge = (index: number) => {
-    if (index === 0) {
-      if (quizCompleted) {
-        model.acknowledgeCompletionAward();
-        navigate('quizResult');
-      } else navigate('gameIntro');
-    } else notify('Thử thách này sẽ có trong bản tiếp theo.');
+  const openChallenge = (quizId: number) => {
+    navigate('gameIntro', String(quizId));
   };
-  const continueChallenge = () => {
-    if (quizCompleted) {
-      model.acknowledgeCompletionAward();
-      navigate('quizResult');
-    } else startQuiz();
-  };
-  const submitAnswer = () => (quizConfirmed ? nextQuestion() : confirmAnswer());
+  const continueChallenge = startQuiz;
+  const submitAnswer = nextQuestion;
 
   return {
     tab,
     quiz,
-    names,
+    quizzes,
+    backendQuiz,
+    quizPlace,
+    places,
+    attemptQuizId,
+    submitQuiz,
     selectGameTab,
     openChallenge,
     continueChallenge,
@@ -378,14 +359,14 @@ export function useGameViewModel() {
     voucherFilter,
     setVoucherFilter,
     current,
-    score,
-    displayQuestion,
 
     // Expose backend synchronization state
     backendResult,
     submitting,
     quizLoading,
     quizError,
+    answerChecking,
+    answerFeedback,
     isGuest: !token,
     offers,
     selectedOffer,

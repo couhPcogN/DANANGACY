@@ -20,6 +20,7 @@ import { colors } from '../../../theme';
 import { StopCard } from '../components/StopCard';
 import { ItineraryStopsEditor } from '../components/ItineraryStopsEditor';
 import { ItinerarySummary } from '../components/ItinerarySummary';
+import { DatePickerField, TimePickerField } from '../components/DateTimeFields';
 import { ConflictResolutionModal } from '../components/ConflictResolutionModal';
 import { useItineraryViewModel } from '../viewmodels/useItineraryViewModel';
 import { formatDayLabel, formatVietnamDate } from '../../../shared/utils/date';
@@ -37,6 +38,7 @@ export function ItineraryScreen() {
     museumPlace,
     setFirstStart,
     setLastEnd,
+    creationWindow,
     togglePlace,
     addFavoritePlace,
     reviewDraft,
@@ -58,11 +60,13 @@ export function ItineraryScreen() {
     search,
     setSearch,
     editingTime,
+    selectedStop,
+    visitedPlaceIds,
+    toggleVisited,
     selectedItinerary,
     selectedItineraryFound,
     setItinerary,
     beginTimeEdit,
-    beginSavedTimeEdit,
     timeEditor,
     selectedPreferences,
     togglePreference,
@@ -70,6 +74,8 @@ export function ItineraryScreen() {
     deleteItinerary,
     isSaving,
     isDeleting,
+    isAISuggesting,
+    applyAISuggestion,
     isRemoteRefreshing,
     remoteRefreshError,
     refreshRemoteItineraries,
@@ -121,7 +127,11 @@ export function ItineraryScreen() {
         {filter === 'Sắp tới' ? (
           itineraries.length ? (
             itineraries.map((itinerary) => (
-              <Card key={itinerary.id}>
+              <Card
+                key={itinerary.id}
+                onPress={() => navigate('itineraryDetail', itinerary.id)}
+                accessibilityLabel={`Xem chi tiết lịch trình ${itinerary.title}`}
+              >
                 <PlacePhoto source={images.daNang} name={itinerary.title} height={150} />
                 <View
                   style={{
@@ -129,6 +139,7 @@ export function ItineraryScreen() {
                     marginBottom: 7,
                     flexDirection: 'row',
                     flexWrap: 'wrap',
+                    alignItems: 'center',
                     gap: 6,
                   }}
                 >
@@ -155,22 +166,14 @@ export function ItineraryScreen() {
                     style={{ marginTop: 8 }}
                   />
                 ) : null}
-                <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
-                  <Button
-                    title="Xem lịch trình"
-                    kind="secondary"
-                    onPress={() => navigate('itineraryDetail', itinerary.id)}
-                    style={{ flex: 1 }}
-                  />
-                  <Button
-                    title={isDeleting ? 'Đang xóa...' : 'Xóa'}
-                    kind="outline"
-                    icon="trash-outline"
-                    disabled={isDeleting}
-                    onPress={() => deleteItinerary(itinerary.id)}
-                    style={{ minWidth: 70 }}
-                  />
-                </View>
+                <Button
+                  title={isDeleting ? 'Đang xóa...' : 'Xóa'}
+                  kind="outline"
+                  icon="trash-outline"
+                  disabled={isDeleting}
+                  onPress={() => deleteItinerary(itinerary.id)}
+                  style={{ marginTop: 8 }}
+                />
               </Card>
             ))
           ) : (
@@ -186,10 +189,6 @@ export function ItineraryScreen() {
             <Label color={colors.muted}>Chưa có lịch trình đã hoàn thành.</Label>
           </Card>
         )}
-        <InfoBanner icon="git-merge-outline">
-          Hành trình theo cách của bạn. Chọn sở thích, thêm điểm đến và để DANANGACY giúp bạn sắp
-          xếp.
-        </InfoBanner>
         <Button
           title="Tạo lịch trình mới"
           icon="add-outline"
@@ -231,24 +230,23 @@ export function ItineraryScreen() {
           onChangeText={(v) => setItinerary({ title: v })}
           icon="pencil-outline"
         />
-        <Field
+        <DatePickerField
           label="Ngày khởi hành (DD/MM/YYYY)"
           value={draft.date}
           onChangeText={(v) => setItinerary({ date: v })}
-          icon="calendar-outline"
         />
         <View style={{ flexDirection: 'row', gap: 12 }}>
           <View style={{ flex: 1 }}>
-            <Field
+            <TimePickerField
               label="Giờ bắt đầu"
-              value={draft.stops[0]?.start ?? '09:00'}
+              value={creationWindow.start}
               onChangeText={setFirstStart}
             />
           </View>
           <View style={{ flex: 1 }}>
-            <Field
+            <TimePickerField
               label="Giờ kết thúc"
-              value={draft.stops.at(-1)?.end ?? '18:00'}
+              value={creationWindow.end}
               onChangeText={setLastEnd}
             />
           </View>
@@ -265,7 +263,7 @@ export function ItineraryScreen() {
           ))}
         </View>
         <InfoBanner>
-          Lịch trình trong ngày · Các điểm đến được sắp xếp từ sáng đến chiều.
+          Giờ bắt đầu và kết thúc áp dụng cho ngày đầu và ngày cuối (06:00–22:00). Nếu hôm nay còn dưới 30 phút tham quan, mặc định là sáng mai.
         </InfoBanner>
       </Screen>
     );
@@ -274,11 +272,21 @@ export function ItineraryScreen() {
     return (
       <Screen
         bottom={
-          <Button
-            title="Tiếp tục"
-            icon="arrow-forward"
-            onPress={() => navigate('itineraryPlaces')}
-          />
+          <View style={{ gap: 8 }}>
+            <Button
+              title={isAISuggesting ? 'Đang gợi ý...' : 'Gợi ý AI ✨'}
+              icon="sparkles-outline"
+              disabled={isAISuggesting}
+              onPress={applyAISuggestion}
+            />
+            <Button
+              title="Chọn thủ công"
+              kind="secondary"
+              icon="arrow-forward"
+              disabled={isAISuggesting}
+              onPress={() => navigate('itineraryPlaces')}
+            />
+          </View>
         }
       >
         <Header title="Sở thích & nhịp độ" onBack={back} />
@@ -410,6 +418,7 @@ export function ItineraryScreen() {
           onEdit={beginTimeEdit}
           onRemove={removeDraftStop}
           editing={editingTime}
+          editingIndex={selectedStop}
           timeEditor={timeEditor}
         />
         <InfoBanner>
@@ -510,7 +519,7 @@ export function ItineraryScreen() {
           actionIcon="ellipsis-horizontal"
           action={() => startEdit(selectedItinerary.id)}
         />
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 16 }}>
           <Pill title="Đã lưu" tone="green" />
           {selectedItinerary.syncStatus === 'synced' ? (
             <Pill title="Đã đồng bộ" tone="green" />
@@ -565,17 +574,24 @@ export function ItineraryScreen() {
             {formatDayLabel(1, selectedItinerary.date)}
           </Label>
         </Card>
-        <SectionTitle title={`Ngày 1 · ${selectedItinerary.stops.length} điểm đến`} />
+        <SectionTitle
+          title={
+            visitedPlaceIds.length
+              ? `Ngày 1 · ${selectedItinerary.stops.length} điểm · Đã đến ${visitedPlaceIds.length}`
+              : `Ngày 1 · ${selectedItinerary.stops.length} điểm đến`
+          }
+        />
         {selectedStopViews.map((s, i) => (
           <StopCard
             key={`${s.placeId}-${i}`}
             stop={s}
-            editing
-            onPress={() => beginSavedTimeEdit(selectedItinerary, i, s)}
+            onPress={() => navigate('place', s.placeId)}
+            onCheck={() => toggleVisited(s.placeId)}
+            checked={visitedPlaceIds.includes(s.placeId)}
           />
         ))}
-        <Label size={12} color={colors.muted}>
-          Chạm bút chì để chỉnh giờ. Chỉ cập nhật khi Áp dụng; giữ nguyên giờ đã duyệt.
+        <Label size={12} color={colors.muted} style={{ marginBottom: 4 }}>
+          Chạm vào điểm đến để xem chi tiết · Tick ✓ để đánh dấu đã đến
         </Label>
         <ConflictResolutionModal
           visible={conflictModalVisible}
@@ -618,7 +634,7 @@ export function ItineraryScreen() {
           value={draft.title}
           onChangeText={(v) => setItinerary({ title: v })}
         />
-        <Field
+        <DatePickerField
           label="Ngày khởi hành"
           value={draft.date}
           onChangeText={(v) => setItinerary({ date: v })}
@@ -629,6 +645,7 @@ export function ItineraryScreen() {
           onEdit={beginTimeEdit}
           onRemove={removeDraftStop}
           editing={editingTime}
+          editingIndex={selectedStop}
           timeEditor={timeEditor}
         />
         <Button
@@ -690,7 +707,7 @@ export function ItineraryScreen() {
           </Label>
         </View>
         <SectionTitle title="Điểm đến bị ảnh hưởng" />
-        <PlaceRow place={weatherPlace} onPress={() => navigate('place', 'son-tra')} />
+        {weatherPlace ? <PlaceRow place={weatherPlace} onPress={() => navigate('place', 'son-tra')} /> : <Label>Đang cập nhật điểm đến.</Label>}
         <Card>
           <Label weight="bold">{selectedItinerary.title}</Label>
           <Label size={13} color={colors.muted}>
@@ -705,6 +722,10 @@ export function ItineraryScreen() {
         </Label>
       </Screen>
     );
+
+  if ((route.name === 'replacement' || route.name === 'replacementConfirm') && (!weatherPlace || !replacementPlace || !museumPlace)) {
+    return <Screen><Header title="Địa điểm chưa sẵn sàng" onBack={back} /><Label>Vui lòng quay lại sau khi tải danh sách điểm đến.</Label></Screen>;
+  }
 
   if (route.name === 'replacement')
     return (
@@ -723,7 +744,7 @@ export function ItineraryScreen() {
         </InfoBanner>
         <SectionTitle title="Địa điểm thay thế trong nhà" />
         <PlaceRow
-          place={replacementPlace}
+          place={replacementPlace!}
           selected
           onPress={() => navigate('replacementConfirm', route.id)}
           trailing="checkmark-circle-outline"
@@ -733,7 +754,7 @@ export function ItineraryScreen() {
         </InfoBanner>
         <SectionTitle title="Đã có trong lịch trình · Không thể chọn" />
         <PlaceRow
-          place={museumPlace}
+          place={museumPlace!}
           onPress={() => notify('Địa điểm này đã có trong lịch trình.')}
         />
         <Label size={12} color={colors.muted}>
@@ -758,12 +779,12 @@ export function ItineraryScreen() {
       </Label>
       <Pill title={`${formatVietnamDate(selectedItinerary.date)} · 14:00–16:00`} tone="blue" />
       <SectionTitle title="ĐIỂM ĐẾN HIỆN TẠI" />
-      <PlaceRow place={weatherPlace} onPress={() => navigate('place', 'son-tra')} />
+      {weatherPlace ? <PlaceRow place={weatherPlace} onPress={() => navigate('place', 'son-tra')} /> : <Label>Đang cập nhật điểm đến.</Label>}
       <View style={{ alignItems: 'center' }}>
         <Ionicons name="arrow-down" size={25} color={colors.primaryDark} />
       </View>
       <SectionTitle title="ĐIỂM ĐẾN THAY THẾ" />
-      <PlaceRow place={replacementPlace} selected />
+      <PlaceRow place={replacementPlace!} selected />
       <InfoBanner tone="green">
         Giữ nguyên khung giờ 14:00–16:00. Hai điểm còn lại không đổi. Chỉ cập nhật khi bạn xác nhận.
       </InfoBanner>

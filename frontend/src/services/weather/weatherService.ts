@@ -94,12 +94,11 @@ export async function fetchDaNangWeather(): Promise<DaNangWeather> {
     const { text: conditionText, isRain } = interpretWeatherCode(currentCode);
     const currentTemp = Math.round(current.temperature ?? 28);
 
-    const nowHour = new Date().getHours();
-    const targetHours = [
-      Math.max(nowHour + 1, 14) % 24,
-      Math.max(nowHour + 3, 16) % 24,
-      Math.max(nowHour + 5, 18) % 24,
-    ];
+    // Tính giờ hiện tại theo timezone Việt Nam (UTC+7) — không dùng device timezone
+    const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+    const nowVnMs = Date.now() + VN_OFFSET_MS;
+    // Làm tròn xuống đến đầu giờ hiện tại theo VN
+    const currentHourMs = Math.floor(nowVnMs / 3_600_000) * 3_600_000;
 
     const hourlyTimes: string[] = hourly.time || [];
     const hourlyTemps: number[] = hourly.temperature_2m || [];
@@ -107,11 +106,17 @@ export async function fetchDaNangWeather(): Promise<DaNangWeather> {
     const hourlyProbs: number[] = hourly.precipitation_probability || [];
 
     let maxRainProb = 0;
-    const selectedHourly: WeatherHourlyItem[] = targetHours.map((targetH) => {
-      const idx = hourlyTimes.findIndex((t: string) => {
-        const h = parseInt(t.slice(11, 13), 10);
-        return h === targetH;
-      });
+    // Hiển thị 12 giờ tiếp theo từ giờ hiện tại VN, mỗi slot cách 1 tiếng
+    const selectedHourly: WeatherHourlyItem[] = Array.from({ length: 12 }, (_, i) => i + 1).map((offset) => {
+      const targetMs = currentHourMs + offset * 3_600_000;
+      const targetDate = new Date(targetMs);
+      // targetDate.getUTC* vì targetMs đã cộng offset VN, nên UTC = VN time
+      const targetH = targetDate.getUTCHours();
+      const targetDateStr = targetDate.toISOString().slice(0, 10); // "YYYY-MM-DD"
+      // Open-Meteo trả về dạng "YYYY-MM-DDTHH:00" — exact match để không nhầm ngày
+      const targetTimeStr = `${targetDateStr}T${String(targetH).padStart(2, '0')}:00`;
+
+      const idx = hourlyTimes.findIndex((t: string) => t === targetTimeStr);
 
       const slotTemp = idx >= 0 ? Math.round(hourlyTemps[idx]) : 30;
       const slotCode = idx >= 0 ? Math.round(hourlyCodes[idx]) : 1;

@@ -26,8 +26,10 @@ from app.core.exceptions import (
     VoucherOfferNotFoundError,
     VoucherOutOfStockError,
 )
+from app.services.google_oauth_service import redact_google_callback
 
 logger = logging.getLogger(__name__)
+logging.getLogger("uvicorn.access").addFilter(redact_google_callback)
 
 
 def create_app() -> FastAPI:

@@ -7,10 +7,9 @@ import { useAuthModel } from '../../auth/providers/AuthProvider';
 import { useFavoritesModel } from '../../explore/providers/FavoritesProvider';
 import { useGameModel } from '../../game/providers/GameProvider';
 import { useItineraryModel } from '../../itinerary/providers/ItineraryProvider';
-import { placeRepository } from '../../explore/repositories/placeRepository';
+import { usePlaces } from '../../explore/repositories/usePlaces';
 import { placeService } from '../../../services/api/placeService';
 import { authService } from '../../../services/api/authService';
-import { backendRepository } from '../repositories/backendRepository';
 
 export function useProfileViewModel() {
   const { route, navigate, back, tab, reset } = useNavigationViewModel();
@@ -24,7 +23,7 @@ export function useProfileViewModel() {
     auth.logout();
     updateProfile({ name: 'Khách tham quan', email: '', phone: '' });
     setFavorites(['cham', 'son-tra', 'cau-rong']);
-    setPoints(120);
+    setPoints(0);
     notify('Đã đăng xuất tài khoản. Đang ở giao diện Khách.');
     reset({ name: 'home' });
   };
@@ -34,34 +33,12 @@ export function useProfileViewModel() {
   const [draftEmail, setDraftEmail] = useState(email);
   const [draftPhone, setDraftPhone] = useState(phone);
   const [savingProfile, setSavingProfile] = useState(false);
-  const [backendUrl, setBackendUrl] = useState('');
-  const [backendChecking, setBackendChecking] = useState(false);
-  const [backendResult, setBackendResult] = useState('');
-  const [backendFailed, setBackendFailed] = useState(false);
 
   useEffect(() => {
     setDraftName(name);
     setDraftEmail(email);
     setDraftPhone(phone);
   }, [name, email, phone]);
-
-  const checkBackend = async () => {
-    if (backendChecking) return;
-    setBackendChecking(true);
-    setBackendResult('');
-    setBackendFailed(false);
-    try {
-      setBackendResult(await backendRepository.checkHealth(backendUrl));
-    } catch (error) {
-      setBackendFailed(true);
-      const detail = error instanceof Error ? error.message : 'Không nhận được phản hồi.';
-      setBackendResult(
-        `${detail}\nKiểm tra URL, mạng và quyền truy cập công khai của Cloud Run. Nếu chạy bản web, kiểm tra thêm CORS.`,
-      );
-    } finally {
-      setBackendChecking(false);
-    }
-  };
 
   const handleToggleFavorite = async (id: string) => {
     toggleFavorite(id);
@@ -109,17 +86,14 @@ export function useProfileViewModel() {
     back();
   };
 
-  const favoriteItems = favorites.map((id) => ({ id, place: placeRepository.getById(id) }));
+  const { places } = usePlaces();
+  const favoriteItems = favorites
+    .map((id) => ({ id, place: places.find((place) => place.id === id || String(place.backendId) === id) }))
+    .filter((item): item is { id: string; place: NonNullable<typeof item.place> } => item.place !== undefined);
   const openSection = (target: RouteName) =>
     target === 'itinerary' || target === 'game' ? tab(target) : navigate(target);
 
   return {
-    backendUrl,
-    setBackendUrl,
-    backendChecking,
-    backendResult,
-    backendFailed,
-    checkBackend,
     tab,
     signedIn,
     logout,

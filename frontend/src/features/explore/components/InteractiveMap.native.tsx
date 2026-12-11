@@ -19,8 +19,6 @@ import {
 import type { InteractiveMapProps } from './InteractiveMap.types';
 
 const LEAFLET_VERSION = '1.9.4';
-const LEAFLET_CSS_SRI = 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=';
-const LEAFLET_JS_SRI = 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=';
 const APP_USER_AGENT = 'DANANGACY-Mobile/1.0 (+https://github.com/couhPcogN/DANANGACY)';
 const MAP_READY_TIMEOUT_MS = 12000;
 
@@ -32,7 +30,7 @@ function buildLeafletHtml(initialLat: number, initialLng: number, initialZoom: n
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@${LEAFLET_VERSION}/dist/leaflet.css" integrity="${LEAFLET_CSS_SRI}" crossorigin="anonymous" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@${LEAFLET_VERSION}/dist/leaflet.css" />
   <style>
     html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: #f3f1ed; }
     .leaflet-control-attribution { font-size: 10px; }
@@ -40,7 +38,7 @@ function buildLeafletHtml(initialLat: number, initialLng: number, initialZoom: n
 </head>
 <body>
   <div id="map"></div>
-  <script src="https://unpkg.com/leaflet@${LEAFLET_VERSION}/dist/leaflet.js" integrity="${LEAFLET_JS_SRI}" crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/leaflet@${LEAFLET_VERSION}/dist/leaflet.js"></script>
   <script>
     (function () {
       function post(payload) {
@@ -54,14 +52,14 @@ function buildLeafletHtml(initialLat: number, initialLng: number, initialZoom: n
       }
       var map = L.map('map', { zoomControl: true }).setView([${safeCenter.lat}, ${safeCenter.lng}], ${safeCenter.zoom});
       var tileErrors = 0;
-      var tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      var tiles = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
         maxZoom: 19,
-        attribution: '&copy; OpenStreetMap contributors'
+        attribution: 'Tiles &copy; <a href="https://www.esri.com/">Esri</a> &mdash; Source: Esri, HERE, Garmin, &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
       });
       tiles.on('tileerror', function () {
         tileErrors += 1;
         if (tileErrors === 1) {
-          post({ type: 'TILE_ERROR', message: 'Không thể tải ô bản đồ OpenStreetMap. Kiểm tra kết nối mạng.' });
+          post({ type: 'TILE_ERROR', message: 'Không thể tải ô bản đồ. Kiểm tra kết nối mạng.' });
         }
       });
       tiles.addTo(map);

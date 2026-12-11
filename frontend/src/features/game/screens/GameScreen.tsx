@@ -1,9 +1,11 @@
 import { QuizAnswer } from '../components/QuizAnswer';
 import { Ionicons } from '@expo/vector-icons';
+import { useState } from 'react';
 import { View } from 'react-native';
 import {
   Button,
   Card,
+  Field,
   Header,
   InfoBanner,
   Label,
@@ -14,16 +16,27 @@ import {
   SectionTitle,
   Tabs,
 } from '../../../shared/components';
-import { images } from '../../../config/images';
 import { colors } from '../../../theme';
 import { RewardsContent } from '../components/RewardsContent';
 import { useGameViewModel } from '../viewmodels/useGameViewModel';
 
+const STAR_COLOR = '#F5A623';
+
 export function GameScreen() {
+  const [quizSearch, setQuizSearch] = useState('');
   const {
     tab,
     quiz,
-    names,
+    quizzes,
+    backendQuiz,
+    quizPlace,
+    places,
+    attemptQuizId,
+    submitQuiz,
+    quizLoading,
+    quizError,
+    answerChecking,
+    answerFeedback,
     selectGameTab,
     openChallenge,
     continueChallenge,
@@ -35,17 +48,12 @@ export function GameScreen() {
     quizIndex,
     quizSelected,
     quizConfirmed,
-    quizAnswers,
-    quizCompleted,
     points,
     selectAnswer,
-    completionAwarded,
     visibleGameTab,
     voucherFilter,
     setVoucherFilter,
     current,
-    score,
-    displayQuestion,
     backendResult,
     submitting,
     isGuest,
@@ -86,51 +94,59 @@ export function GameScreen() {
         </View>
         {visibleGameTab === 'challenge' ? (
           <>
-            <InfoBanner icon="extension-puzzle-outline">
-              <Label weight="bold">{points} điểm hiện có</Label>
-              {'\n'}Hoàn thành thử thách để nhận thêm điểm.
+            <InfoBanner>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                <Ionicons name="star" size={15} color={STAR_COLOR} />
+                <Label weight="bold" style={{ color: STAR_COLOR }}>{points}</Label>
+                <Label weight="bold"> Hoàn thành thử thách để nhận thêm điểm.</Label>
+              </View>
             </InfoBanner>
-            {names.map((name, index) => (
-              <Card key={name} style={{ padding: 11, marginBottom: 8 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <Ionicons name="business-outline" size={22} color={colors.ink} />
-                  <Label weight="bold">{name}</Label>
-                </View>
-                <Label
-                  size={12}
-                  color={colors.primaryDark}
-                  style={{ marginTop: 4, marginBottom: 5 }}
-                >
-                  {index === 0
-                    ? quizCompleted
-                      ? `Đã hoàn thành · ${quiz.length} câu hỏi`
-                      : `Câu ${displayQuestion}/${quiz.length} · Hiện vật Chăm Pa`
-                    : `Chưa bắt đầu · ${quiz.length} câu hỏi`}
-                </Label>
-                {index === 0 ? (
-                  <Progress step={displayQuestion} total={quiz.length} compact />
-                ) : null}
-                <View
-                  style={{
-                    alignSelf: 'flex-start',
-                    backgroundColor: colors.warm,
-                    borderRadius: 100,
-                    paddingVertical: 4,
-                    paddingHorizontal: 10,
-                    marginTop: 2,
-                  }}
-                >
-                  <Label size={12} weight="medium" color={colors.primaryDark}>
-                    Thưởng lần đầu: 50 điểm
-                  </Label>
-                </View>
-                <Button
-                  title={index === 0 ? (quizCompleted ? 'Xem kết quả' : 'Tiếp tục') : 'Bắt đầu'}
-                  onPress={() => openChallenge(index)}
-                  style={{ marginTop: 7, minHeight: 40 }}
-                />
-              </Card>
-            ))}
+            {quizLoading ? <Label>Đang tải thử thách...</Label> : null}
+            {quizError ? <Label color={colors.muted}>{quizError}</Label> : null}
+            <Field
+              label=""
+              value={quizSearch}
+              onChangeText={setQuizSearch}
+              placeholder="Tìm thử thách..."
+              icon="search-outline"
+              returnKeyType="search"
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+            {quizzes
+              .filter((item) =>
+                item.title.toLocaleLowerCase('vi').includes(quizSearch.toLocaleLowerCase('vi')),
+              )
+              .map((item) => {
+                const destination = places.find((p) => p.backendId === item.destination_id);
+                return (
+                  <Card key={item.id} style={{ padding: 11, marginBottom: 8 }}>
+                    <View style={{ position: 'relative' }}>
+                      <PlacePhoto source={destination?.image} name={destination?.name ?? item.title} height={116} />
+                      <View style={{
+                        position: 'absolute', top: 8, right: 8,
+                        flexDirection: 'row', alignItems: 'center', gap: 3,
+                        backgroundColor: 'rgba(0,0,0,0.55)',
+                        borderRadius: 10, paddingHorizontal: 8, paddingVertical: 4,
+                      }}>
+                        <Ionicons name={item.reward_received ? 'checkmark-circle' : 'star'} size={12} color={item.reward_received ? '#fff' : STAR_COLOR} />
+                        <Label size={12} weight="bold" style={{ color: '#fff' }}>{item.reward_received ? 'Đã nhận thưởng' : item.reward_points}</Label>
+                      </View>
+                    </View>
+                    <Label weight="bold" style={{ marginTop: 8 }}>{item.title}</Label>
+                    <Label size={12} color={colors.muted}>{item.questions.length} câu hỏi · Đạt {item.pass_score} câu</Label>
+                    <Button title={item.reward_received ? 'Chơi lại' : 'Bắt đầu'} onPress={() => openChallenge(item.id)} style={{ marginTop: 7, minHeight: 40 }} />
+                  </Card>
+                );
+              })}
+            {!quizLoading && !quizError && quizSearch.trim() !== '' &&
+              quizzes.filter((item) =>
+                item.title.toLocaleLowerCase('vi').includes(quizSearch.toLocaleLowerCase('vi')),
+              ).length === 0 ? (
+              <Label color={colors.muted} style={{ textAlign: 'center', marginTop: 8 }}>
+                Không tìm thấy thử thách nào.
+              </Label>
+            ) : null}
           </>
         ) : (
           <RewardsContent
@@ -144,260 +160,111 @@ export function GameScreen() {
       </Screen>
     );
 
-  if (route.name === 'gameIntro')
-    return (
-      <Screen
-        bottom={
-          <Button
-            title={quizCompleted ? 'Xem kết quả' : 'Tiếp tục thử thách'}
-            icon="play-outline"
-            onPress={continueChallenge}
-          />
-        }
-      >
-        <Header title="Giới thiệu thử thách" onBack={back} />
-        <PlacePhoto source={images.chamArtifact} name="Hiện vật Chăm Pa" height={192} />
-        <View style={{ marginTop: 16 }}>
-          <Pill title={`Đang thực hiện · Câu ${displayQuestion}/${quiz.length}`} selected />
+  if (['gameIntro', 'quiz', 'quizResult', 'quizAnswers'].includes(route.name) && !backendQuiz) {
+    return <Screen bottom={<Button title="Danh sách thử thách" onPress={() => tab('game')} />}><Header title="Thử thách" onBack={back} /><Label>{quizLoading ? 'Đang tải thử thách...' : quizError ?? 'Thử thách không còn khả dụng.'}</Label></Screen>;
+  }
+
+  if (route.name === 'gameIntro' && backendQuiz) {
+    return <Screen bottom={<Button title={isGuest ? 'Đăng nhập để làm bài' : backendQuiz.reward_received ? 'Chơi lại' : 'Bắt đầu thử thách'} icon="play-outline" onPress={continueChallenge} />}>
+      <Header title="Giới thiệu thử thách" onBack={back} />
+      <PlacePhoto source={quizPlace?.image} name={quizPlace?.name ?? backendQuiz.title} height={192} />
+      <Label size={21} weight="bold" style={{ marginTop: 16 }}>{backendQuiz.title}</Label>
+      <Label color={colors.muted} style={{ marginVertical: 16 }}>{backendQuiz.description}</Label>
+      <Card>
+        <Label weight="bold">{quiz.length} câu hỏi · 1 đáp án mỗi câu</Label>
+        <Label>Đạt từ {backendQuiz.pass_score}/{quiz.length} câu đúng.</Label>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 15 }}>
+          <Ionicons name="star" size={15} color={STAR_COLOR} />
+          <Label weight="bold">{backendQuiz.reward_received ? 'Đã nhận thưởng · Chơi lại không cộng điểm' : `${backendQuiz.reward_points} điểm thưởng khi đạt lần đầu`}</Label>
         </View>
-        <Label size={21} weight="bold" style={{ marginTop: 16 }}>
-          Hiện vật Chăm Pa
-        </Label>
-        <Label color={colors.muted} style={{ marginTop: 16, marginBottom: 20 }}>
-          Quan sát các hiện vật tại Bảo tàng Điêu khắc Chăm và tìm hiểu vẻ đẹp của nghệ thuật điêu
-          khắc.
-        </Label>
-        <Card>
-          <Label weight="bold">{quiz.length} câu hỏi · 1 đáp án mỗi câu</Label>
-          <Label size={12} color={colors.muted}>
-            Không giới hạn thời gian trả lời.
-          </Label>
-          <Label weight="bold" style={{ marginTop: 15 }}>
-            Hoàn thành để nhận 50 điểm
-          </Label>
-          <Label size={12} color={colors.muted}>
-            Chỉ nhận điểm ở lần hoàn thành hợp lệ đầu tiên.
-          </Label>
-          <Label weight="bold" style={{ marginTop: 15 }}>
-            Học từ mỗi câu trả lời
-          </Label>
-          <Label size={12} color={colors.muted}>
-            Xem lại đáp án sau khi kết thúc.
-          </Label>
-        </Card>
-        <Label size={12} color={colors.muted}>
-          Tôn trọng hiện vật và nội quy khi tham quan. Không chạm vào tác phẩm trưng bày.
-        </Label>
-      </Screen>
-    );
+        <Label size={12} color={colors.muted}>Xem đúng sai và giải thích ngay khi chọn đáp án. Máy chủ tính điểm khi nộp bài.</Label>
+      </Card>
+    </Screen>;
+  }
 
-  if (route.name === 'quiz')
-    return (
-      <Screen
-        bottom={
-          <Button
-            title={
-              quizConfirmed
-                ? quizIndex >= quiz.length - 1
-                  ? 'Xem kết quả'
-                  : 'Câu tiếp theo'
-                : 'Xác nhận đáp án'
-            }
-            disabled={!quizConfirmed && quizSelected === null}
-            onPress={submitAnswer}
-          />
-        }
-      >
-        <Header
-          title="Hiện vật Chăm Pa"
-          onBack={back}
-          actionIcon="close-outline"
-          action={() => tab('game')}
-        />
-        <Label size={12} weight="bold" color={colors.primaryDark}>
-          Câu {quizIndex + 1}/{quiz.length} · Hiện vật Chăm Pa
-        </Label>
-        <Progress step={quizIndex + 1} total={quiz.length} />
-        <PlacePhoto
-          source={images.chamMuseum}
-          name="Bảo tàng Điêu khắc Chăm"
-          height={120}
-          style={{ marginTop: 8 }}
-        />
-        <Label size={16} weight="bold" style={{ marginTop: 17, marginBottom: 12 }}>
-          {current.question}
-        </Label>
-        <Label size={13} color={colors.muted} style={{ marginBottom: 13 }}>
-          Chọn một đáp án đúng.
-        </Label>
-        {current.answers.map((answer, index) => (
-          <QuizAnswer
-            key={index}
-            answer={answer}
-            index={index}
-            selected={quizSelected === index}
-            confirmed={quizConfirmed}
-            correct={current.correct >= 0 ? index === current.correct : null}
-            onSelect={() => selectAnswer(index)}
-          />
-        ))}
-        {quizConfirmed ? (
-          <InfoBanner
-            tone={
-              current.correct >= 0
-                ? quizSelected === current.correct
-                  ? 'green'
-                  : 'orange'
-                : 'blue'
-            }
-          >
-            {current.correct >= 0
-              ? quizSelected === current.correct
-                ? 'Chính xác! '
-                : `Chưa đúng. Đáp án: ${current.answers[current.correct]}. `
-              : 'Đã ghi nhận đáp án của bạn. '}
-            {current.explanation}
-          </InfoBanner>
-        ) : (
-          <Label size={12} color={colors.muted} style={{ marginTop: 10 }}>
-            Chọn một đáp án để tiếp tục.
-          </Label>
-        )}
-      </Screen>
-    );
+  if (route.name === 'quiz' && backendQuiz && current && attemptQuizId === backendQuiz.id) {
+    const feedback = answerFeedback?.question_id === current.id && quizConfirmed ? answerFeedback : null;
+    const isCorrect = feedback !== null && feedback.selected_option_id === feedback.correct_option_id;
+    return <Screen bottom={<Button title={answerChecking ? 'Đang kiểm tra...' : quizIndex >= quiz.length - 1 ? 'Nộp bài' : 'Câu tiếp theo'} disabled={!feedback || answerChecking} onPress={submitAnswer} />}>
+      <Header title={backendQuiz.title} onBack={back} actionIcon="close-outline" action={() => tab('game')} />
+      <Label size={12} weight="bold" color={colors.primaryDark}>Câu {quizIndex + 1}/{quiz.length}</Label>
+      <Progress step={quizIndex + 1} total={quiz.length} />
+      <PlacePhoto source={quizPlace?.image} name={quizPlace?.name ?? backendQuiz.title} height={120} style={{ marginTop: 8 }} />
+      <Label size={16} weight="bold" style={{ marginTop: 17, marginBottom: 12 }}>{current.question}</Label>
+      <Label size={13} color={colors.muted} style={{ marginBottom: 13 }}>Chọn một đáp án đúng.</Label>
+      {current.answers.map((answer, index) => <QuizAnswer key={index} answer={answer} index={index} selected={quizSelected === index} confirmed={quizConfirmed} disabled={answerChecking} correct={feedback ? current.options?.[index]?.id === feedback.correct_option_id : null} onSelect={() => void selectAnswer(index)} />)}
+      {quizError ? <Label color={colors.error}>{quizError}</Label> : null}
+      {feedback ? <Card style={{ backgroundColor: isCorrect ? colors.successBg : colors.errorBg, borderColor: isCorrect ? colors.success : colors.error }}>
+        <Label weight="bold" color={isCorrect ? colors.success : colors.error}>{isCorrect ? 'Chính xác!' : 'Chưa chính xác!'}</Label>
+        {feedback.explanation ? <Label size={13} style={{ marginTop: 5 }}>{feedback.explanation}</Label> : null}
+      </Card> : null}
+    </Screen>;
+  }
 
-  if (route.name === 'quizResult')
-    return (
-      <Screen
-        bottom={
-          <View style={{ gap: 8 }}>
-            <Button
-              title="Xem lại đáp án"
-              icon="book-outline"
-              onPress={() => navigate('quizAnswers')}
-            />
-            <Button title="Về danh sách thử thách" kind="secondary" onPress={() => tab('game')} />
-          </View>
-        }
-      >
-        <Header title="Kết quả" onBack={() => tab('game')} />
-        <View style={{ alignItems: 'center', marginTop: 22 }}>
-          <View
-            style={{
-              backgroundColor: colors.warm,
-              width: 90,
-              height: 90,
-              borderRadius: 45,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <Ionicons name="trophy-outline" size={48} color={colors.primaryDark} />
-          </View>
-          <Label size={25} weight="bold" style={{ marginTop: 17 }}>
-            Bạn đã hoàn thành!
-          </Label>
-          <Label color={colors.muted} style={{ marginTop: 12 }}>
-            Hiện vật Chăm Pa
-          </Label>
+  if (route.name === 'quizResult' && backendQuiz) {
+    const result = backendResult?.quiz_id === backendQuiz.id ? backendResult : null;
+    if (!result) return <Screen bottom={<Button title="Về danh sách" onPress={() => tab('game')} />}><Header title="Kết quả" onBack={() => tab('game')} /><Card><Label>{submitting ? 'Đang chấm bài trên máy chủ...' : quizError ?? 'Chưa có kết quả được xác nhận.'}</Label>{!submitting && attemptQuizId === backendQuiz.id ? <Button title="Thử nộp lại" onPress={() => void submitQuiz()} /> : null}</Card></Screen>;
+    return <Screen bottom={<View style={{ gap: 8 }}><Button title="Xem lại đáp án" icon="book-outline" onPress={() => navigate('quizAnswers', String(backendQuiz.id))} /><Button title="Về danh sách thử thách" kind="secondary" onPress={() => tab('game')} /></View>}>
+      <Header title="Kết quả" onBack={() => tab('game')} />
+      <View style={{ alignItems: 'center', marginTop: 22 }}>
+        <Ionicons name="trophy-outline" size={60} color={colors.primaryDark} />
+        <Label size={25} weight="bold" style={{ marginTop: 17 }}>{result.passed ? 'Bạn đã vượt qua thử thách!' : 'Chưa đạt yêu cầu'}</Label>
+        <Label color={colors.muted}>{backendQuiz.title}</Label>
+      </View>
+      <Card style={{ backgroundColor: colors.warm, alignItems: 'center', marginTop: 24, padding: 18 }}>
+        <Label size={38} weight="bold">{result.correct_count}/{result.total_questions}</Label>
+        <Label>Câu trả lời chính xác</Label>
+        <Label color={colors.primaryDark} weight="bold" style={{ marginTop: 10 }}>{result.message}</Label>
+      </Card>
+      <Card>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+          <Ionicons name="star" size={15} color={STAR_COLOR} />
+          <Label weight="bold">{result.balance_points} · Số dư ví</Label>
         </View>
-        <Card
-          style={{
-            backgroundColor: colors.warm,
-            borderColor: colors.warmBorder,
-            alignItems: 'center',
-            marginTop: 24,
-            padding: 18,
-          }}
-        >
-          <Label size={38} weight="bold">
-            {score}/{quiz.length}
-          </Label>
-          <Label>câu trả lời chính xác</Label>
-          <Label color={colors.primaryDark} weight="bold" style={{ marginTop: 10 }}>
-            {submitting
-              ? 'Đang đồng bộ kết quả với máy chủ...'
-              : isGuest
-                ? completionAwarded > 0
-                  ? `+${completionAwarded} điểm di sản · Chế độ khách (mô phỏng)`
-                  : 'Đã nhận thưởng mô phỏng · Không cộng điểm lần xem lại'
-                : backendResult
-                  ? backendResult.points_awarded > 0
-                    ? `+${backendResult.points_awarded} điểm di sản · Đã xác nhận từ máy chủ`
-                    : backendResult.message || 'Đã nhận thưởng · Không cộng điểm lần làm lại'
-                  : completionAwarded > 0
-                    ? `+${completionAwarded} điểm di sản (Ngoại tuyến)`
-                    : 'Đã hoàn thành · Ngoại tuyến'}
-          </Label>
-        </Card>
-        <Card>
-          <Label weight="bold">
-            {isGuest
-              ? `Điểm hiện có: ${points} (Mô phỏng)`
-              : backendResult
-                ? `Số dư ví máy chủ: ${points} điểm`
-                : `Điểm hiện có: ${points}`}
-          </Label>
-          <Label size={12} color={colors.muted}>
-            {isGuest
-              ? completionAwarded > 0
-                ? 'Bạn đang trải nghiệm ở chế độ khách. Đăng nhập để lưu kết quả và nhận điểm thưởng thực tế trên máy chủ.'
-                : 'Chế độ khách: Điểm thưởng chỉ được ghi nhận một lần trong phiên chơi.'
-              : backendResult
-                ? backendResult.points_awarded > 0
-                  ? 'Kết quả và điểm thưởng đã được ghi nhận an toàn trên máy chủ.'
-                  : backendResult.message ||
-                    'Mỗi thử thách chỉ cộng điểm thưởng một lần trên tài khoản.'
-                : 'Không thể kết nối máy chủ để đồng bộ điểm. Kết quả đang được lưu cục bộ.'}
-          </Label>
-          <Label size={12} color={colors.muted} style={{ marginTop: 9 }}>
-            {isGuest
-              ? 'Điểm mô phỏng chỉ dùng để thử nghiệm tính năng đổi quà.'
-              : 'Điểm hoàn thành chỉ được cộng một lần cho mỗi tài khoản.'}
-          </Label>
-        </Card>
-        <InfoBanner icon="ticket-outline">
-          Đổi điểm nhận quà. {points} điểm có thể đổi ưu đãi mô phỏng trong tab Phần thưởng.
-        </InfoBanner>
-      </Screen>
-    );
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 }}>
+          <Ionicons name="star" size={12} color={STAR_COLOR} />
+          <Label size={12} color={colors.muted}>{result.reward_received && result.points_awarded === 0 ? '0 điểm lần chơi này · Đã nhận thưởng trước đó.' : `+${result.points_awarded} điểm nhận được · Chỉ trao thưởng một lần.`}</Label>
+        </View>
+      </Card>
+    </Screen>;
+  }
 
-  if (route.name === 'quizAnswers')
-    return (
-      <Screen>
-        <Header title="Xem lại đáp án" onBack={back} />
-        <Label color={colors.muted} style={{ marginBottom: 14 }}>
-          Cả {quiz.length} câu · Hiện vật Chăm Pa
-        </Label>
-        {quiz.map((q, i) => (
-          <Card key={i}>
-            <Label weight="bold">
-              Câu {i + 1}: {q.question}
-            </Label>
-            <Label
-              size={13}
-              color={
-                q.correct >= 0 && quizAnswers[i] === q.correct ? colors.success : colors.primaryDark
-              }
-              style={{ marginTop: 10 }}
-            >
-              Bạn chọn: {quizAnswers[i] === null ? 'Chưa trả lời' : q.answers[quizAnswers[i]!]}
-            </Label>
-            {q.correct >= 0 && (
-              <Label size={13} color={colors.success}>
-                Đáp án đúng: {q.answers[q.correct]}
-              </Label>
-            )}
-            <Label size={12} color={colors.muted} style={{ marginTop: 8 }}>
-              {q.explanation}
-            </Label>
-          </Card>
-        ))}
-      </Screen>
-    );
+  if (route.name === 'quizAnswers' && backendQuiz && backendResult?.quiz_id === backendQuiz.id) {
+    const feedback = backendResult.feedback ?? [];
+    return <Screen>
+      <Header title="Xem lại đáp án" onBack={back} />
+      <Label color={colors.muted} style={{ marginBottom: 14 }}>{backendQuiz.title}</Label>
+      {feedback.length === 0 ? <Label>Máy chủ chưa cung cấp chi tiết đáp án.</Label> : null}
+      {quiz.map((q, i) => {
+        const answer = feedback.find((item) => item.question_id === q.id);
+        if (!answer) return null;
+        const selected = q.options?.find((o) => o.id === answer.selected_option_id)?.text;
+        const correct = q.options?.find((o) => o.id === answer.correct_option_id)?.text;
+        return <Card key={q.id}>
+          <Label weight="bold">Câu {i + 1}: {q.question}</Label>
+          <Label size={13} color={answer.selected_option_id === answer.correct_option_id ? colors.success : colors.primaryDark} style={{ marginTop: 10 }}>Bạn chọn: {selected ?? 'Chưa trả lời'}</Label>
+          <Label size={13} color={colors.success}>Đáp án đúng: {correct ?? 'Chưa có thông tin'}</Label>
+          <Label size={12} color={colors.muted} style={{ marginTop: 8 }}>{answer.explanation}</Label>
+        </Card>;
+      })}
+    </Screen>;
+  }
+
+  if (route.name === 'quiz' || route.name === 'quizAnswers') {
+    return <Screen bottom={<Button title="Về danh sách thử thách" onPress={() => tab('game')} />}><Header title="Thử thách" onBack={back} /><Label>Phiên làm bài không còn khả dụng. Vui lòng bắt đầu lại.</Label></Screen>;
+  }
 
   if (route.name === 'rewardDetail') {
+    if (!selectedOffer) {
+      return (
+        <Screen bottom={<Button title="Về phần thưởng" onPress={() => navigate('rewards')} />}>
+          <Header title="Chi tiết ưu đãi" onBack={back} />
+          <Label>Ưu đãi chưa có trong danh mục hiện tại.</Label>
+        </Screen>
+      );
+    }
     const alreadyClaimed = claimedOfferIds.includes(selectedOffer.id);
+    const unavailable = selectedOffer.remainingStock <= 0;
     return (
       <Screen
         bottom={
@@ -407,11 +274,15 @@ export function GameScreen() {
                 ? 'Đang đổi ưu đãi...'
                 : alreadyClaimed
                   ? 'Đã đổi ưu đãi này'
-                  : `Đổi ưu đãi · ${selectedOffer.pointsCost} điểm`
+                  : unavailable
+                    ? 'Chưa mở đổi'
+                    : isGuest
+                      ? 'Đăng nhập để đổi ưu đãi'
+                      : `Đổi ưu đãi · ${selectedOffer.pointsCost} điểm`
             }
             icon="ticket-outline"
             onPress={redeemSelectedReward}
-            disabled={redeeming}
+            disabled={redeeming || alreadyClaimed || unavailable}
           />
         }
       >
@@ -433,7 +304,7 @@ export function GameScreen() {
             {selectedOffer.title}
           </Label>
           <Label color={colors.primaryDark} size={12} weight="bold" style={{ marginTop: 6 }}>
-            {isGuest ? 'Ưu đãi mô phỏng' : selectedOffer.merchantName}
+            {selectedOffer.merchantName}
           </Label>
         </View>
         <Label size={21} weight="bold">
@@ -443,10 +314,9 @@ export function GameScreen() {
           {selectedOffer.description}
         </Label>
         <Card>
-          <Label weight="bold">{selectedOffer.pointsCost} điểm để đổi</Label>
+          <Label weight="bold">{selectedOffer.pointsCost} điểm {unavailable ? '(dự kiến)' : 'để đổi'}</Label>
           <Label size={12} color={colors.muted}>
-            Bạn có {points} điểm · Còn {Math.max(0, points - selectedOffer.pointsCost)} điểm sau khi
-            đổi
+            {unavailable ? 'Chưa có mã khả dụng để đổi điểm.' : `Bạn có ${points} điểm · Còn ${Math.max(0, points - selectedOffer.pointsCost)} điểm sau khi đổi`}
           </Label>
           <Label weight="bold" style={{ marginTop: 15 }}>
             Số lượng còn lại: {selectedOffer.remainingStock}
@@ -457,20 +327,22 @@ export function GameScreen() {
         </Card>
         <SectionTitle title="Điều kiện sử dụng" />
         <Label size={13} color={colors.muted}>
-          Áp dụng tại {selectedOffer.merchantName}. Mỗi mã dùng 1 lần; không quy đổi thành tiền mặt.
+          Điều kiện sử dụng và thời hạn thực tế phụ thuộc vào mã do đơn vị phát hành cung cấp.
         </Label>
-        <InfoBanner>
-          Ưu đãi phục vụ trải nghiệm ứng dụng, không có giá trị thanh toán tại cửa hàng thực tế.
-        </InfoBanner>
       </Screen>
     );
   }
 
   if (route.name === 'redeemed') {
-    const voucherCode = lastClaim?.voucherCode ?? 'DEMO-HAN-1511';
-    const spent = lastClaim?.pointsSpent ?? selectedOffer.pointsCost;
-    const title = lastClaim?.title ?? selectedOffer.title;
-    const desc = lastClaim?.description ?? selectedOffer.description;
+    if (!lastClaim) {
+      return (
+        <Screen bottom={<Button title="Về phần thưởng" onPress={() => navigate('rewards')} />}>
+          <Header title="Xác nhận đổi ưu đãi" onBack={back} />
+          <Label>Chưa có giao dịch đổi ưu đãi được xác nhận.</Label>
+        </Screen>
+      );
+    }
+    const { voucherCode, pointsSpent: spent, title, description: desc } = lastClaim;
     return (
       <Screen
         bottom={
@@ -503,9 +375,6 @@ export function GameScreen() {
         </Card>
         <InfoBanner icon="ticket-outline">
           Đã dùng: {spent} điểm. Còn lại: {points} điểm.
-        </InfoBanner>
-        <InfoBanner>
-          Ưu đãi đã được lưu vào Ưu đãi của tôi. Mã không có giá trị thanh toán thực tế.
         </InfoBanner>
       </Screen>
     );
@@ -562,12 +431,12 @@ export function GameScreen() {
             <Label size={12} color={colors.muted}>
               {claim.merchantName} · Đã đổi {claim.pointsSpent} điểm
             </Label>
-            <Button
+            {!claim.isSimulated ? <Button
               title="Xem điều kiện ưu đãi"
               kind="secondary"
               onPress={() => openOfferDetail(claim.offerId)}
               style={{ marginTop: 14 }}
-            />
+            /> : null}
           </Card>
         ))
       ) : (
@@ -575,8 +444,12 @@ export function GameScreen() {
           <Label color={colors.muted}>Chưa có ưu đãi trong mục này.</Label>
         </Card>
       )}
-      <InfoBanner icon="extension-puzzle-outline">
-        {points} điểm còn lại. Tiếp tục thử thách di sản để tích thêm điểm.
+      <InfoBanner>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+          <Ionicons name="star" size={15} color={STAR_COLOR} />
+          <Label weight="bold" style={{ color: STAR_COLOR }}>{points}</Label>
+          <Label> Tiếp tục thử thách để tích thêm điểm.</Label>
+        </View>
       </InfoBanner>
     </Screen>
   );

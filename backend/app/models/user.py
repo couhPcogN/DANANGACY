@@ -14,6 +14,7 @@ class User(Timestamps, Base):
     # Stored lower-case by the auth service; NULL is allowed for profiles without login.
     email: Mapped[str | None] = mapped_column(String(320), index=True, unique=True)
     password_hash: Mapped[str | None] = mapped_column(String(255))
+    google_subject_hash: Mapped[str | None] = mapped_column(String(64), index=True, unique=True)
     phone: Mapped[str | None] = mapped_column(String(30))
     avatar_url: Mapped[str | None] = mapped_column(Text)
     interest_tags: Mapped[list] = mapped_column(JSON_DOCUMENT, default=list, server_default="[]")

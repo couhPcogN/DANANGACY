@@ -15,10 +15,10 @@ Mở Expo Go và quét mã QR, hoặc chọn Android Emulator nếu máy đủ d
 
 ## Kiểm tra
 
-Để thử gọi backend Cloud Run từ app: mở tab **Hồ sơ**, cuộn đến **Kiểm tra kết nối
-backend**, dán URL gốc của service (không thêm `/docs` hoặc `/health`), rồi bấm
-**Kiểm tra backend**. Kết quả thành công hiển thị HTTP 200 và `{"status":"ok"}`
-nhận trực tiếp từ `/health`. Thao tác này chưa đồng bộ dữ liệu demo với backend.
+Đặt `EXPO_PUBLIC_API_URL` thành URL gốc của backend (không thêm `/api`, `/docs` hoặc `/health`).
+Để đăng nhập Google trên điện thoại, dùng URL HTTPS của backend và cấu hình OAuth theo
+[hướng dẫn backend](../backend/README.md). Chạy `npx expo start --tunnel` để kết nối Expo Go;
+tunnel Expo chỉ phục vụ frontend, backend cần URL HTTPS riêng.
 Nếu thử trên web ở `localhost:8081`, backend đã cho phép CORS mặc định; với domain
 web khác, cần thêm origin đó vào `CORS_ORIGINS` của backend.
 
@@ -66,10 +66,10 @@ Luồng MVVM: **View → ViewModel → Model/Repository**. Screen không đọc 
 
 Xem [mô tả MVVM chi tiết](../docs/MOBILE_MVVM.md) để hiểu trách nhiệm từng lớp, luồng lưu dữ liệu và cách thêm tính năng.
 
-Bản hiện tại giữ bộ điều hướng stack sẵn có trong `src/navigation`, chưa chuyển sang Expo Router. Các màn hình cùng tính năng tiếp tục dùng chung vòng đời component để giữ dữ liệu form và hành vi quay lại. Font, JSX, style và ảnh giữ nguyên. Ứng dụng hiện dùng dữ liệu demo, chưa có API client hoặc cơ chế đăng nhập backend; phiên demo được lưu cùng trạng thái ứng dụng, không lưu mật khẩu.
+Bản hiện tại giữ bộ điều hướng stack sẵn có trong `src/navigation`, chưa chuyển sang Expo Router. Các màn hình cùng tính năng tiếp tục dùng chung vòng đời component để giữ dữ liệu form và hành vi quay lại. Đăng nhập và đăng ký sử dụng API backend; ứng dụng không lưu mật khẩu.
 
 ## Bản demo
 
-Đăng nhập mẫu bằng email hợp lệ và mật khẩu tối thiểu 8 ký tự (trường đã điền sẵn). Khách vẫn có thể vào Khám phá. Lịch trình, yêu thích, hồ sơ, phiên mẫu, điểm và ưu đãi được lưu trên thiết bị. Thời tiết, Google sign-in, bản đồ và mã ưu đãi là mô phỏng; app không gọi API thật.
+Đăng nhập bằng tài khoản đã đăng ký hoặc Google sau khi backend được cấu hình. Khách vẫn có thể vào Khám phá.
 
 Ảnh chụp từ file Figma trực tuyến và ảnh chụp app được lưu trong [design/comparisons](design/comparisons/).

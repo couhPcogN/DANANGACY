@@ -34,6 +34,6 @@ class DestinationService:
         else:
             dest = self.repository.get_by_slug(id_or_slug)
 
-        if dest is None or dest.status == "ARCHIVED":
+        if dest is None or dest.status != "PUBLISHED":
             raise DestinationNotFoundError()
         return DestinationRead.model_validate(dest)

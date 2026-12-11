@@ -1,6 +1,9 @@
 import { View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { Button, Card, InfoBanner, Label, Pill, SectionTitle } from '../../../shared/components';
 import { colors } from '../../../theme';
+
+const STAR_COLOR = '#F5A623';
 import type { VoucherOfferItem } from '../types';
 
 type RewardsContentProps = {
@@ -20,16 +23,22 @@ export function RewardsContent({
 }: RewardsContentProps) {
   return (
     <>
-      <InfoBanner icon="extension-puzzle-outline">
-        ĐIỂM DI SẢN CỦA BẠN{'\n'}
-        {points} điểm · {isGuest ? 'Chế độ khách (mô phỏng)' : 'Số dư ví tài khoản'}
-      </InfoBanner>
       <InfoBanner>
-        {isGuest
-          ? 'Bạn đang ở chế độ khách. Đăng nhập để đồng bộ điểm thật và đổi mã ưu đãi từ máy chủ.'
-          : 'Tất cả ưu đãi phục vụ trải nghiệm đồ án, không có giá trị thanh toán tại đối tác thực tế.'}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+          <Ionicons name="star" size={16} color={STAR_COLOR} />
+          <Label weight="bold" style={{ color: STAR_COLOR }}>{points}</Label>
+          <Label weight="bold"> {isGuest ? 'Chế độ khách' : 'Điểm di sản của bạn'}</Label>
+        </View>
       </InfoBanner>
+      {isGuest ? (
+        <InfoBanner>
+          Bạn đang ở chế độ khách. Đăng nhập để đồng bộ điểm thật và đổi mã ưu đãi từ máy chủ.
+        </InfoBanner>
+      ) : null}
       <SectionTitle title="Đổi điểm, thêm trải nghiệm" />
+      {offers.length === 0 ? (
+        <Label color={colors.muted}>Chưa có dữ liệu ưu đãi từ máy chủ.</Label>
+      ) : null}
       {offers.map((offer) => {
         const alreadyClaimed = claimedOfferIds.includes(offer.id);
         return (
@@ -39,9 +48,9 @@ export function RewardsContent({
               {offer.description}
             </Label>
             <Label size={12} color={colors.muted} style={{ marginTop: 4 }}>
-              {offer.merchantName} · Còn lại {offer.remainingStock} lượt
+              {offer.merchantName} · {offer.remainingStock > 0 ? `Còn lại ${offer.remainingStock} lượt` : 'Chưa mở đổi'}
             </Label>
-            <View style={{ flexDirection: 'row', gap: 8, marginVertical: 9 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginVertical: 9 }}>
               <Pill title={`${offer.pointsCost} điểm`} selected />
               {alreadyClaimed ? <Pill title="Đã đổi" tone="green" /> : null}
             </View>

@@ -7,6 +7,7 @@ export type BackendQuiz = {
   description: string | null;
   pass_score: number;
   reward_points: number;
+  reward_received: boolean;
   questions: {
     id: number;
     question_text: string;
@@ -20,6 +21,13 @@ export type BackendQuiz = {
   }[];
 };
 
+export type BackendQuizAnswerFeedback = {
+  question_id: number;
+  selected_option_id: number | null;
+  correct_option_id: number | null;
+  explanation: string | null;
+};
+
 export type BackendQuizSubmitResult = {
   attempt_id: number;
   quiz_id: number;
@@ -27,8 +35,10 @@ export type BackendQuizSubmitResult = {
   total_questions: number;
   passed: boolean;
   points_awarded: number;
+  reward_received: boolean;
   balance_points: number;
   message: string;
+  feedback: BackendQuizAnswerFeedback[];
 };
 
 export type BackendVoucherOffer = {
@@ -81,7 +91,7 @@ export function convertBackendQuiz(bq: BackendQuiz): DisplayQuizQuestion[] {
       position: opt.position,
     })),
     correct: -1, // Server-evaluated: client does not infer answers from demo data
-    explanation: q.explanation || '',
+    explanation: '',
   }));
 }
 
@@ -137,14 +147,33 @@ export function buildQuizSubmissionPayload(
 }
 
 export const gameService = {
-  async fetchQuizzes(): Promise<BackendQuiz[]> {
+  async fetchQuizzes(token?: string): Promise<BackendQuiz[]> {
     try {
-      const res = await fetch(`${API_BASE_URL}/api/quizzes`);
+      const res = await fetch(`${API_BASE_URL}/api/quizzes`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return await res.json();
     } catch {
       return [];
     }
+  },
+
+  async checkQuizAnswer(
+    quizId: number,
+    answer: { question_id: number; selected_option_id: number },
+    token: string,
+  ): Promise<BackendQuizAnswerFeedback> {
+    const res = await fetch(`${API_BASE_URL}/api/quizzes/${quizId}/check-answer`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(answer),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
   },
 
   async submitQuiz(

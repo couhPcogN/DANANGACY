@@ -1,4 +1,4 @@
 import { placeRepository } from '../../explore/repositories/placeRepository';
 import { hoiAnNames } from '../data/demoItineraries';
 
-export const getStopName = (id: string) => hoiAnNames[id] ?? placeRepository.getById(id).name;
+export const getStopName = (id: string) => placeRepository.findById(id)?.name ?? hoiAnNames[id] ?? id;

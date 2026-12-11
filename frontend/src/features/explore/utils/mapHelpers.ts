@@ -91,14 +91,19 @@ export function classifyWebViewHttpError(url: string, statusCode: number): Class
     hostname = '';
   }
 
-  if (hostname === 'tile.openstreetmap.org' || hostname.endsWith('.tile.openstreetmap.org')) {
+  if (
+    hostname === 'tile.openstreetmap.org' ||
+    hostname.endsWith('.tile.openstreetmap.org') ||
+    hostname.endsWith('.basemaps.cartocdn.com') ||
+    hostname === 'server.arcgisonline.com'
+  ) {
     const rateNote =
       statusCode === 403 || statusCode === 429
         ? ' (máy chủ tile đang giới hạn truy cập, không tự động thử lại)'
         : '';
     return {
       kind: 'tile',
-      message: `Lỗi tải ô bản đồ OpenStreetMap (HTTP ${statusCode})${rateNote}.`,
+      message: `Lỗi tải ô bản đồ (HTTP ${statusCode})${rateNote}.`,
     };
   }
 

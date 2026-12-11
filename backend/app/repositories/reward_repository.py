@@ -56,6 +56,16 @@ class RewardRepository:
     def get_offer(self, offer_id: int) -> VoucherOffer | None:
         return self.session.get(VoucherOffer, offer_id)
 
+    def get_offer_for_update(self, offer_id: int) -> VoucherOffer | None:
+        """Lock the offer row for the duration of the transaction (prevents overselling)."""
+        stmt = select(VoucherOffer).where(VoucherOffer.id == offer_id).with_for_update()
+        return self.session.scalar(stmt)
+
+    def get_wallet_for_update(self, user_uid: str) -> Wallet | None:
+        """Lock the wallet row for the duration of the transaction (prevents double-spend)."""
+        stmt = select(Wallet).where(Wallet.user_uid == user_uid).with_for_update()
+        return self.session.scalar(stmt)
+
     def get_user_claim(self, owner_uid: str, offer_id: int) -> VoucherClaim | None:
         stmt = select(VoucherClaim).where(
             VoucherClaim.owner_uid == owner_uid, VoucherClaim.offer_id == offer_id

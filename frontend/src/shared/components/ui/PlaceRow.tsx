@@ -12,8 +12,8 @@ import type { IconName } from './types';
 type PlaceRowData = {
   name: string;
   area: string;
-  space: 'INDOOR' | 'OUTDOOR';
-  category: 'Thiên nhiên' | 'Văn hóa' | 'Kiến trúc' | 'Lịch sử';
+  space: 'INDOOR' | 'OUTDOOR' | 'MIXED';
+  category: 'Thiên nhiên' | 'Văn hóa' | 'Kiến trúc' | 'Lịch sử' | 'Khác';
   characteristics: string[];
   image?: ImageSourcePropType;
 };
@@ -53,7 +53,7 @@ export function PlaceRow({
         ) : null}
         <View style={{ alignSelf: 'flex-start', marginTop: 6 }}>
           <Pill
-            title={place.space === 'INDOOR' ? 'Trong nhà' : 'Ngoài trời'}
+            title={place.space === 'MIXED' ? 'Trong nhà & ngoài trời' : place.space === 'INDOOR' ? 'Trong nhà' : 'Ngoài trời'}
             tone={place.space === 'INDOOR' ? 'green' : 'blue'}
           />
         </View>

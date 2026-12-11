@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { colors, radius } from '../../../theme';
 
 import { Label } from './Label';
@@ -13,6 +13,8 @@ type FieldProps = {
   secureTextEntry?: boolean;
   keyboardType?: 'default' | 'email-address' | 'numeric' | 'phone-pad' | 'url';
   icon?: IconName;
+  onIconPress?: () => void;
+  iconAccessibilityLabel?: string;
   multiline?: boolean;
   autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
   autoCorrect?: boolean;
@@ -25,6 +27,7 @@ type FieldProps = {
     | 'newPassword'
     | 'telephoneNumber'
     | 'name';
+  editable?: boolean;
 };
 
 export function Field({
@@ -35,12 +38,15 @@ export function Field({
   secureTextEntry,
   keyboardType = 'default',
   icon,
+  onIconPress,
+  iconAccessibilityLabel,
   multiline = false,
   autoCapitalize,
   autoCorrect,
   returnKeyType = 'done',
   onSubmitEditing,
   textContentType,
+  editable = true,
 }: FieldProps) {
   const normalizedAutoCapitalize =
     autoCapitalize ??
@@ -70,9 +76,26 @@ export function Field({
           onSubmitEditing={onSubmitEditing}
           textContentType={textContentType}
           multiline={multiline}
-          style={[styles.input, multiline && { height: 76, textAlignVertical: 'top' }]}
+          editable={editable}
+          style={[
+            styles.input,
+            multiline && { height: 76, textAlignVertical: 'top' },
+            !editable && { color: colors.muted },
+          ]}
         />
-        {icon ? <Ionicons name={icon} size={20} color={colors.muted} /> : null}
+        {icon && onIconPress ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={iconAccessibilityLabel ?? label}
+            hitSlop={8}
+            onPress={onIconPress}
+            style={{ padding: 6 }}
+          >
+            <Ionicons name={icon} size={20} color={colors.primaryDark} />
+          </Pressable>
+        ) : icon ? (
+          <Ionicons name={icon} size={20} color={colors.muted} />
+        ) : null}
       </View>
     </View>
   );

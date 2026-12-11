@@ -1,6 +1,7 @@
 from app.models.destination import Destination
 from app.models.favorite import Favorite
 from app.models.geocoding import GeocodingCache, GeocodingClientLimit, GeocodingProviderState
+from app.models.google_oauth import GoogleOAuthSessionRow
 from app.models.itinerary import Itinerary, ItineraryItem
 from app.models.quiz import (
     Quiz,
@@ -19,6 +20,7 @@ __all__ = [
     "GeocodingCache",
     "GeocodingClientLimit",
     "GeocodingProviderState",
+    "GoogleOAuthSessionRow",
     "Itinerary",
     "ItineraryItem",
     "PointTransaction",

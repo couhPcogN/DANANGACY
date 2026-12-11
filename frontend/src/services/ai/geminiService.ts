@@ -147,6 +147,46 @@ export async function askGeminiHeritageGuide(
   }
 }
 
+export interface AISuggestStop {
+  placeId: string;
+  start: string;
+  end: string;
+  day: number;
+}
+
+export interface AISuggestResult {
+  title: string;
+  stops: AISuggestStop[];
+  source: string;
+}
+
+export async function suggestItinerary(
+  preferences: string[],
+  pace: string,
+  duration: number,
+): Promise<AISuggestResult | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/ai/suggest-itinerary`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ preferences, pace, duration }),
+    });
+    if (!res.ok) return null;
+    const data = await res.json() as {
+      title: string;
+      stops: Array<{ slug: string; start: string; end: string; day: number }>;
+      source: string;
+    };
+    return {
+      title: data.title,
+      stops: data.stops.map((s) => ({ placeId: s.slug, start: s.start, end: s.end, day: s.day })),
+      source: data.source,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function askGeminiWeatherAdvice(
   weatherText: string,
   temp: number,

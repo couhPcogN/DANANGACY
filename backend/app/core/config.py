@@ -25,10 +25,15 @@ class Settings(BaseSettings):
     cors_origins: list[str] = [
         "http://localhost:8081",
         "http://127.0.0.1:8081",
+        "http://localhost:5173",  # admin SPA (Vite dev server)
+        "http://127.0.0.1:5173",
     ]
     gemini_api_key: SecretStr = SecretStr("")
     gemini_model: str = "gemini-2.5-flash"
     ai_rate_limit_per_minute: int = Field(default=20, ge=1, le=1000)
+    google_client_id: str = ""
+    google_client_secret: SecretStr = SecretStr("")
+    google_redirect_uri: str = ""
     # Empty means a random per-process secret in development; required in production.
     jwt_secret_key: SecretStr = SecretStr("")
     access_token_expire_minutes: int = Field(default=60 * 24 * 7, ge=5, le=60 * 24 * 30)
@@ -47,6 +52,13 @@ class Settings(BaseSettings):
     geocoding_client_rate_limit_per_minute: int = Field(default=15, ge=1, le=300)
     geocoding_client_limit_max_entries: int = Field(default=5000, ge=100, le=100000)
     geocoding_max_response_bytes: int = Field(default=262144, ge=4096, le=1048576)
+    # Supabase Storage — for admin image uploads
+    supabase_url: str = ""
+    supabase_service_key: SecretStr = SecretStr("")
+    supabase_bucket: str = "danangacy-assets"
+    # Admin panel secret — if set, all /api/admin/* routes require X-Admin-Secret header
+    admin_secret: SecretStr = SecretStr("")
+
     geocoding_country_code: str = "vn"
     geocoding_trust_proxy_headers: bool = False
     geocoding_trusted_proxy_cidrs: list[str] = Field(default_factory=list)

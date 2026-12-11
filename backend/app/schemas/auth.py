@@ -1,7 +1,7 @@
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, StrictBool, StringConstraints
 
 DisplayName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 Password = Annotated[str, StringConstraints(min_length=6, max_length=128)]
@@ -31,6 +31,33 @@ class LoginRequest(BaseModel):
 
     email: EmailText
     password: str = Field(min_length=1)
+
+
+class GoogleOAuthStartResponse(BaseModel):
+    authorization_url: str
+    state: str
+    poll_token: str
+    expires_in: int
+
+
+class GoogleOAuthPollRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    state: str = Field(pattern=r"^[A-Za-z0-9_-]{43}$")
+    poll_token: str = Field(pattern=r"^[A-Za-z0-9_-]{43}$")
+    link_password: SecretStr | None = None
+
+
+class GoogleLinkRequired(BaseModel):
+    link_required: Literal[True] = True
+    email: EmailText
+
+
+class GoogleIdentity(BaseModel):
+    sub: str = Field(min_length=1, max_length=255)
+    email: EmailText
+    email_verified: StrictBool
+    name: str | None = None
 
 
 class UserRead(BaseModel):

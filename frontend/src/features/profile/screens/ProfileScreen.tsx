@@ -17,19 +17,12 @@ import { useProfileViewModel } from '../viewmodels/useProfileViewModel';
 
 export function ProfileScreen() {
   const {
-    backendUrl,
-    setBackendUrl,
-    backendChecking,
-    backendResult,
-    backendFailed,
-    checkBackend,
     tab,
     signedIn,
     logout,
     goToLogin,
     goToRegister,
     rewardRedeemed,
-    quizCompleted,
     favoriteItems,
     openSection,
     saveProfile,
@@ -107,10 +100,12 @@ export function ProfileScreen() {
           )}
         </Card>
         {signedIn ? (
-          <InfoBanner icon="extension-puzzle-outline">
-            <Label weight="bold">{points} điểm di sản</Label>
-            {'\n'}
-            Tích lũy từ thử thách di sản
+          <InfoBanner>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+              <Ionicons name="star" size={15} color="#F5A623" />
+              <Label weight="bold" style={{ color: '#F5A623' }}>{points}</Label>
+              <Label weight="bold"> Điểm di sản</Label>
+            </View>
           </InfoBanner>
         ) : (
           <InfoBanner icon="information-circle-outline">
@@ -138,7 +133,7 @@ export function ProfileScreen() {
               [
                 'trophy-outline',
                 'Thử thách di sản',
-                `Hiện vật Chăm Pa · ${quizCompleted ? 'Đã hoàn thành' : 'Đang thực hiện'}`,
+                'Danh sách thử thách theo điểm đến',
                 'game',
               ],
             ] as const
@@ -160,44 +155,9 @@ export function ProfileScreen() {
             </Pressable>
           ))}
         </Card>
-        <SectionTitle title="Kiểm tra kết nối backend" />
-        <Card>
-          <Field
-            label="URL Cloud Run"
-            placeholder="https://your-service.run.app"
-            value={backendUrl}
-            onChangeText={setBackendUrl}
-            keyboardType="url"
-          />
-          <Button
-            title={backendChecking ? 'Đang kết nối…' : 'Kiểm tra backend'}
-            onPress={checkBackend}
-            disabled={backendChecking || !backendUrl.trim()}
-          />
-          {backendResult ? (
-            <Label
-              size={13}
-              color={backendFailed ? colors.error : colors.success}
-              style={{ marginTop: 12 }}
-            >
-              {backendResult}
-            </Label>
-          ) : null}
-          <Label size={12} color={colors.muted} style={{ marginTop: 12 }}>
-            Gọi /health để thử kết nối. Chưa kiểm tra database hoặc đồng bộ lịch trình.
-          </Label>
-        </Card>
         <Label size={12} color={colors.muted} style={{ textAlign: 'center' }}>
           DANANGACY · Chạm di sản, trọn hành trình
         </Label>
-        {!signedIn ? (
-          <Button
-            title="Đăng nhập để lưu tài khoản"
-            kind="outline"
-            onPress={() => navigate('login')}
-            style={{ marginTop: 24 }}
-          />
-        ) : null}
       </Screen>
     );
 
@@ -240,11 +200,12 @@ export function ProfileScreen() {
           icon="person-outline"
         />
         <Field
-          label="Email"
+          label={signedIn ? 'Email (không thể thay đổi)' : 'Email'}
           value={draftEmail}
           onChangeText={setDraftEmail}
           keyboardType="email-address"
           icon="mail-outline"
+          editable={!signedIn}
         />
         <Field
           label="Số điện thoại (không bắt buộc)"

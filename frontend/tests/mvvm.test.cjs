@@ -97,6 +97,58 @@ test('Vietnam date formatting validates real calendar dates', () => {
   assert.equal(dateUtils.formatVietnamDate('31/99/2026'), '31/99/2026');
 });
 
+test('new itinerary uses Vietnam date and current legal departure time', () => {
+  const { getVietnamNow } = load('src/shared/utils/date.ts');
+  const { getCreationDefaults } = load('src/features/itinerary/models/itinerary.ts');
+  const { validateStops } = load('src/features/itinerary/schemas.ts');
+  assert.deepEqual(getVietnamNow(new Date('2026-12-11T17:05:00Z')), {
+    date: '12/12/2026', time: '00:05',
+  });
+  assert.deepEqual(getCreationDefaults(new Date('2026-12-12T03:24:00Z')), {
+    date: '12/12/2026', start: '10:24', end: '18:00',
+  });
+  assert.deepEqual(getCreationDefaults(new Date('2026-12-11T22:52:00Z')), {
+    date: '12/12/2026', start: '06:00', end: '18:00',
+  });
+  assert.deepEqual(getCreationDefaults(new Date('2026-12-12T14:31:00Z')), {
+    date: '13/12/2026', start: '06:00', end: '18:00',
+  });
+  const repository = createItineraryRepository([]);
+  repository.actions.startCreate(new Date('2026-12-12T14:30:00Z'));
+  const { draft, creationWindow } = repository.getSnapshot();
+  assert.equal(draft.date, '12/12/2026');
+  assert.deepEqual(creationWindow, { start: '21:30', end: '22:00' });
+  assert.equal(draft.stops[0].start, '21:30');
+  assert.equal(validateStops(draft.stops, draft.duration), null);
+  repository.actions.setCreationWindow({ start: '08:15' });
+  assert.deepEqual(repository.getSnapshot().creationWindow, { start: '08:15', end: '22:00' });
+  const saved = repository.actions.saveDraft();
+  repository.actions.startCreate(new Date('2026-12-13T00:00:00Z'));
+  assert.equal(repository.actions.startEdit(saved.id), true);
+  assert.equal(repository.getSnapshot().draft.date, saved.date);
+  assert.deepEqual(repository.getSnapshot().draft.stops, saved.stops);
+});
+
+test('selected creation time survives changed stops and multi-day AI suggestions', () => {
+  const { fitCreationStops } = load('src/features/itinerary/models/itinerary.ts');
+  const { validateStops } = load('src/features/itinerary/schemas.ts');
+  const stops = [
+    { placeId: 'a', start: '09:00', end: '10:30', dayIndex: 1 },
+    { placeId: 'b', start: '14:00', end: '15:30', dayIndex: 1 },
+    { placeId: 'c', start: '09:00', end: '10:00', dayIndex: 2 },
+  ];
+  const scheduled = fitCreationStops(stops, '16:10', '18:00', 2);
+  assert.deepEqual(scheduled.map((s) => s.placeId), ['a', 'b', 'c']);
+  assert.equal(scheduled[0].start, '16:10');
+  assert.equal(scheduled[1].end, '17:10');
+  assert.equal(scheduled[2].start, '09:00');
+  assert.equal(scheduled[2].end, '18:00');
+  assert.equal(validateStops(scheduled, 2), null);
+  assert.equal(fitCreationStops(stops, '17:31', '18:00', 2), null);
+  assert.equal(fitCreationStops(stops.slice(0, 2), '17:15', '18:00', 1), null);
+  assert.equal(stops[0].start, '09:00');
+});
+
 test('Explore filtering separates indoor/outdoor from categories', () => {
   const { demoPlaces } = load('src/features/explore/data/demoPlaces.ts');
   const { filterPlaces } = load('src/features/explore/repositories/placeRepository.ts');
@@ -134,27 +186,14 @@ test('itinerary preferences survive screen remount and reset with a new draft', 
   ]);
 });
 
-test('quiz resume starts at the first unanswered answer and completed restore never awards again', () => {
-  const partial = createGameStateRepository({
-    quizCompleted: false,
-    quizAnswers: [0, 1, null, null, null],
-    points: 120,
-  });
-  assert.equal(partial.getSnapshot().quizIndex, 2);
-  assert.deepEqual(partial.getSnapshot().quizAnswers, [0, 1, null, null, null]);
-  assert.equal(partial.getSnapshot().points, 120);
-
-  const completed = createGameStateRepository({
-    quizCompleted: true,
-    quizAnswers: [0, 1, 1, 1, 2],
-    points: 170,
-  });
-  assert.equal(completed.getSnapshot().quizIndex, 0);
-  assert.equal(completed.getSnapshot().completionAwarded, 0);
-  assert.equal(completed.actions.redeemReward(), true);
-  assert.equal(completed.getSnapshot().points, 70);
-  completed.actions.nextQuestion();
-  assert.equal(completed.getSnapshot().points, 70);
+test('legacy quiz answers are not restored for a different quiz', () => {
+  const repository = createGameStateRepository({ quizCompleted: true, quizAnswers: [0, 1, 1, 1, 2], points: 120 });
+  assert.deepEqual(repository.getSnapshot().quizAnswers, []);
+  assert.equal(repository.getSnapshot().quizCompleted, false);
+  repository.actions.startQuiz(5);
+  assert.deepEqual(repository.getSnapshot().quizAnswers, Array(5).fill(null));
+  assert.equal(repository.getSnapshot().quizIndex, 0);
+  assert.equal(repository.getSnapshot().points, 120);
 });
 
 test('custom navigation preserves stack, tabs and hardware back behavior', () => {
@@ -252,10 +291,10 @@ test('itinerary allows removing stops and deleting saved records', () => {
   assert.equal(repository.actions.deleteItinerary('non-existent-id'), false);
 });
 
-test('quiz resumes progress, awards once and prevents duplicate reward redemption', () => {
+test('quiz completion does not award points locally; server result sets balance', () => {
   const repository = createGameStateRepository();
-  repository.actions.startQuiz();
-  assert.equal(repository.getSnapshot().quizIndex, 1);
+  repository.actions.startQuiz(5);
+  assert.equal(repository.getSnapshot().quizIndex, 0);
   while (true) {
     repository.actions.selectAnswer(1);
     repository.actions.confirmAnswer();
@@ -263,15 +302,15 @@ test('quiz resumes progress, awards once and prevents duplicate reward redemptio
     assert.equal(repository.getSnapshot().quizSelected, 1);
     if (repository.actions.nextQuestion()) break;
   }
-  assert.equal(repository.getSnapshot().points, 170);
-  assert.equal(repository.getSnapshot().completionAwarded, 50);
-  repository.actions.acknowledgeCompletionAward();
+  assert.equal(repository.getSnapshot().points, 0);
   assert.equal(repository.getSnapshot().completionAwarded, 0);
-  repository.actions.nextQuestion();
-  assert.equal(repository.getSnapshot().points, 170);
-  assert.equal(repository.actions.redeemReward(), true);
-  assert.equal(repository.actions.redeemReward(), false);
-  assert.equal(repository.getSnapshot().points, 70);
+  assert.equal(repository.getSnapshot().quizCompleted, false);
+  repository.actions.setQuizResult(50, 50);
+  assert.equal(repository.getSnapshot().points, 50);
+  assert.equal(repository.getSnapshot().quizCompleted, true);
+  repository.actions.startQuiz(3);
+  assert.deepEqual(repository.getSnapshot().quizAnswers, [null, null, null]);
+  assert.equal(repository.getSnapshot().points, 50);
 });
 
 test('feature repositories own independent state and restore saved progress', () => {
@@ -299,10 +338,10 @@ test('feature repositories own independent state and restore saved progress', ()
     rewardRedeemed: true,
     quizAnswers: [0, 1, 1, 1, 2],
   });
-  restored.actions.startQuiz();
+  restored.actions.startQuiz(5);
   assert.equal(restored.getSnapshot().quizIndex, 0);
-  assert.equal(restored.getSnapshot().quizCompleted, true);
-  assert.deepEqual(restored.getSnapshot().quizAnswers, [0, 1, 1, 1, 2]);
+  assert.equal(restored.getSnapshot().quizCompleted, false);
+  assert.deepEqual(restored.getSnapshot().quizAnswers, Array(5).fill(null));
   assert.equal(restored.getSnapshot().completionAwarded, 0);
   assert.equal(restored.actions.redeemReward(), false);
   assert.equal(restored.getSnapshot().points, 70);
@@ -378,4 +417,15 @@ test('Views and repositories preserve MVVM dependency boundaries', () => {
       );
     }
   }
+});
+
+test('destination mapping preserves real photo and does not invent coordinates', () => {
+  const { mapDestination, filterPlaces } = load('src/features/explore/repositories/placeRepository.ts');
+  const place = mapDestination({ id: 60, slug: 'test-place', name: 'Test Place', area: 'Đà Nẵng', description: 'Description', category: 'Văn hóa', environment: 'MIXED', status: 'PUBLISHED', latitude: null, longitude: null, address: null, image_urls: ['https://example.org/photo.jpg'], estimated_visit_minutes: 60 });
+  assert.equal(place.backendId, 60);
+  assert.equal(place.image.uri, 'https://example.org/photo.jpg');
+  assert.ok(Number.isNaN(place.lat));
+  assert.ok(Number.isNaN(place.lng));
+  assert.equal(filterPlaces([place], '', 'Trong nhà').length, 1);
+  assert.equal(filterPlaces([place], '', 'Ngoài trời').length, 1);
 });

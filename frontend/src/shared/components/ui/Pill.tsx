@@ -33,13 +33,11 @@ export function Pill({ title, selected = false, tone = 'orange', onPress }: Pill
         {
           backgroundColor: background,
           borderColor: isTag ? background : selected ? colors.primary : colors.border,
-          paddingVertical: isTag ? 3 : 7,
-          paddingHorizontal: isTag ? 9 : 11,
         },
       ]}
     >
       <Label
-        size={isTag ? 12 : 13}
+        size={13}
         weight={selected || isTag ? 'medium' : 'regular'}
         color={foreground}
       >
@@ -66,7 +64,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: radius.pill,
     paddingHorizontal: 11,
-    paddingVertical: 7,
+    paddingVertical: 5,
     alignSelf: 'flex-start',
   },
 });

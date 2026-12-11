@@ -28,6 +28,7 @@ class QuizRead(BaseModel):
     description: str | None = None
     pass_score: int
     reward_points: int
+    reward_received: bool = False
     time_limit_minutes: int | None = None
     status: str
     questions: list[QuizQuestionRead] = Field(default_factory=list)
@@ -46,6 +47,13 @@ class QuizSubmitRequest(BaseModel):
     answers: list[QuizSubmitAnswer] = Field(min_length=1)
 
 
+class QuizAnswerFeedback(BaseModel):
+    question_id: int
+    selected_option_id: int | None
+    correct_option_id: int | None
+    explanation: str | None = None
+
+
 class QuizSubmitResult(BaseModel):
     attempt_id: int
     quiz_id: int
@@ -53,5 +61,7 @@ class QuizSubmitResult(BaseModel):
     total_questions: int
     passed: bool
     points_awarded: int
+    reward_received: bool
     balance_points: int
     message: str
+    feedback: list[QuizAnswerFeedback] = Field(default_factory=list)

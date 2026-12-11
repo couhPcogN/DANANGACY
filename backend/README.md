@@ -41,6 +41,24 @@ Mở:
 
 Nhấn `Ctrl + C` để dừng server. Nếu cổng 8000 đang có ứng dụng khác, đổi `--port` và URL truy cập sang một cổng trống.
 
+## Đăng nhập Google OAuth 2.0
+
+Trong Google Cloud Console, cấu hình OAuth consent screen và tạo OAuth Client ID loại **Web application**. Nếu ứng dụng ở chế độ Testing, thêm tài khoản Google cần thử vào danh sách test users.
+
+Điền ba biến sau trong `backend/.env` (giữ kín Client Secret):
+
+```dotenv
+GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
+GOOGLE_CLIENT_SECRET=your-client-secret
+GOOGLE_REDIRECT_URI=https://your-backend-domain/api/auth/google/callback
+```
+
+Thêm chính xác giá trị `GOOGLE_REDIRECT_URI` vào **Authorized redirect URIs** của OAuth client. Nếu chạy web trên máy local, có thể dùng `http://localhost:8000/api/auth/google/callback`. Khi thử trên điện thoại qua Expo Go, dùng HTTPS tunnel riêng cho backend; đặt `EXPO_PUBLIC_API_URL` của frontend thành URL gốc HTTPS tương ứng.
+
+Khởi động lại backend sau khi điền cấu hình. Luồng OAuth hiện cần một worker vì phiên xác thực lưu trong bộ nhớ trong 5 phút. Nếu dùng proxy/tunnel, tắt ghi log query string của callback OAuth. Nút Google trên app sẽ mở trình duyệt hệ thống; sau khi xác thực, quay lại ứng dụng để hoàn tất.
+
+Migration `0006` bổ sung liên kết Google vào tài khoản hiện có. Nếu Google xác thực email trùng với tài khoản đã đăng ký bằng mật khẩu, người dùng xác nhận mật khẩu DANANGACY một lần. Hai cách đăng nhập sau đó sử dụng cùng UID, hồ sơ và dữ liệu. Dừng backend, sao lưu database và chạy `.\.venv\Scripts\python.exe -m alembic upgrade head` trong `backend/` trước khi chạy phiên bản mới.
+
 ## API
 
 | Method | Đường dẫn | Chức năng |
@@ -101,7 +119,7 @@ Mặc định, test dùng SQLite tạm riêng cho từng bài và tạo bảng b
 
 ## Phạm vi demo
 
-Chưa có đăng nhập thật hoặc kết nối frontend. API tạm dùng người dùng cố định `demo-user`, nhưng truy vấn đã lọc theo chủ sở hữu. Migration nạp người dùng demo và 8 địa điểm tương ứng với dữ liệu frontend; `python -m app.db.seed` có thể bổ sung lại các bản ghi demo còn thiếu mà không ghi đè dữ liệu đã có.
+API hỗ trợ đăng nhập email/mật khẩu và Google OAuth 2.0 khi được cấu hình. Migration nạp người dùng demo và 8 địa điểm tương ứng với dữ liệu frontend; `python -m app.db.seed` có thể bổ sung lại các bản ghi demo còn thiếu mà không ghi đè dữ liệu đã có.
 
 Quiz, ví điểm, yêu thích và voucher hiện có model/bảng cùng các ràng buộc cơ bản, chưa có API nghiệp vụ. Không coi các bảng này là những tính năng đã triển khai hoàn chỉnh.
 

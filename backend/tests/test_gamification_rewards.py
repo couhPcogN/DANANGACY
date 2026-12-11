@@ -7,6 +7,57 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.seed import seed_demo_data
+from app.models.quiz import Quiz, QuizAttempt, QuizOption, QuizQuestion, RewardGrant
+
+
+def test_check_answer_returns_feedback_without_awarding_points(
+    client: TestClient, db_engine: Engine
+) -> None:
+    with Session(db_engine) as session, session.begin():
+        seed_demo_data(session)
+
+    user = client.post(
+        "/api/auth/register",
+        json={
+            "email": "quiz-feedback@danangacy.vn",
+            "password": "Password123",
+            "display_name": "Quiz Feedback",
+        },
+    ).json()
+    headers = {"Authorization": f"Bearer {user['access_token']}"}
+    quiz = client.get("/api/quizzes").json()[0]
+    question, other_question = quiz["questions"][:2]
+    correct_id = question["options"][0]["id"]
+    wrong_id = question["options"][3]["id"]
+    url = f"/api/quizzes/{quiz['id']}/check-answer"
+    answer = {"question_id": question["id"], "selected_option_id": correct_id}
+
+    assert client.post(url, json=answer).status_code == 401
+    for option_id in (correct_id, wrong_id):
+        response = client.post(
+            url, json={**answer, "selected_option_id": option_id}, headers=headers
+        )
+        assert response.status_code == 200
+        feedback = response.json()
+        assert feedback["question_id"] == question["id"]
+        assert feedback["selected_option_id"] == option_id
+        assert feedback["correct_option_id"] == correct_id
+        assert feedback["explanation"]
+
+    assert client.post(
+        url, json={**answer, "selected_option_id": other_question["options"][0]["id"]},
+        headers=headers,
+    ).status_code == 400
+    assert client.post(
+        url, json={**answer, "question_id": 999999}, headers=headers,
+    ).status_code == 400
+    assert client.post(
+        "/api/quizzes/999999/check-answer", json=answer, headers=headers,
+    ).status_code == 404
+    assert client.get("/api/wallet/me", headers=headers).json()["balance_points"] == 0
+    with Session(db_engine) as session:
+        assert session.scalar(select(QuizAttempt.id)) is None
+        assert session.scalar(select(RewardGrant.id)) is None
 
 
 def test_quiz_flow_and_point_award(client: TestClient, db_engine: Engine) -> None:
@@ -34,9 +85,13 @@ def test_quiz_flow_and_point_award(client: TestClient, db_engine: Engine) -> Non
     quiz = quizzes[0]
     assert quiz["title"] == "Hiện vật Chăm Pa"
     assert len(quiz["questions"]) == 5
+    assert quiz["reward_received"] is False
+    detail_url = f"/api/quizzes/{quiz['id']}"
+    assert client.get(detail_url, headers=headers).json()["reward_received"] is False
 
     # Ensure is_correct is NOT leaked to clients
     for q in quiz["questions"]:
+        assert q["explanation"] is None
         for opt in q["options"]:
             assert "is_correct" not in opt
 
@@ -56,6 +111,8 @@ def test_quiz_flow_and_point_award(client: TestClient, db_engine: Engine) -> Non
     assert fail_res["correct_count"] < 3
     assert fail_res["points_awarded"] == 0
     assert fail_res["balance_points"] == 0
+    assert fail_res["reward_received"] is False
+    assert client.get(detail_url, headers=headers).json()["reward_received"] is False
 
     # 5. Submit passing quiz (select all correct options: 0, 1, 1, 1, 2)
     correct_positions = [0, 1, 1, 1, 2]
@@ -70,6 +127,14 @@ def test_quiz_flow_and_point_award(client: TestClient, db_engine: Engine) -> Non
     assert pass_res["correct_count"] == 5
     assert pass_res["points_awarded"] == 50
     assert pass_res["balance_points"] == 50
+    assert pass_res["reward_received"] is True
+    assert client.get(detail_url, headers=headers).json()["reward_received"] is True
+    assert client.get("/api/quizzes", headers=headers).json()[0]["reward_received"] is True
+    assert len(pass_res["feedback"]) == len(pass_answers)
+    assert all(
+        f["correct_option_id"] == f["selected_option_id"] and f["explanation"]
+        for f in pass_res["feedback"]
+    )
 
     # Wallet reflects 50 points
     wallet = client.get("/api/wallet/me", headers=headers).json()
@@ -82,7 +147,72 @@ def test_quiz_flow_and_point_award(client: TestClient, db_engine: Engine) -> Non
     assert dup_res["passed"] is True
     assert dup_res["points_awarded"] == 0
     assert dup_res["balance_points"] == 50
+    assert dup_res["reward_received"] is True
+    assert dup_res["attempt_id"] != pass_res["attempt_id"]
     assert "trước đó" in dup_res["message"]
+
+    # Failed replays must preserve the grant and wallet too.
+    replay = client.post(f"{detail_url}/submit", json=fail_payload, headers=headers).json()
+    assert replay["passed"] is False
+    assert replay["reward_received"] is True
+    assert replay["points_awarded"] == 0
+    assert replay["balance_points"] == 50
+    assert client.get("/api/wallet/me", headers=headers).json()["balance_points"] == 50
+
+    # The status belongs to the authenticated account; guest previews remain public.
+    guest = client.get(detail_url)
+    assert guest.json()["reward_received"] is False
+    assert guest.headers["cache-control"] == "private, no-store"
+    assert client.get("/api/quizzes").json()[0]["reward_received"] is False
+    assert client.get(detail_url, headers={"Authorization": "Bearer invalid"}).status_code == 401
+    assert client.get(
+        "/api/quizzes", headers={"Authorization": "Bearer invalid"}
+    ).status_code == 401
+    second_user = client.post(
+        "/api/auth/register",
+        json={
+            "email": "player-other@danangacy.vn",
+            "password": "Password123",
+            "display_name": "Other Player",
+        },
+    ).json()
+    second_headers = {"Authorization": f"Bearer {second_user['access_token']}"}
+    assert client.get(detail_url, headers=second_headers).json()["reward_received"] is False
+    second_result = client.post(
+        f"{detail_url}/submit", json={"answers": pass_answers}, headers=second_headers
+    ).json()
+    assert second_result["points_awarded"] == 50
+    assert second_result["reward_received"] is True
+    with Session(db_engine) as session:
+        grants = list(session.scalars(select(RewardGrant)))
+        assert len(grants) == 2
+        assert {grant.owner_uid for grant in grants} == {
+            user["user"]["uid"], second_user["user"]["uid"]
+        }
+
+    # The same account can still earn points on a different quiz.
+    with Session(db_engine) as session, session.begin():
+        other_quiz = Quiz(
+            destination_id=quiz["destination_id"], title="Second quiz",
+            pass_score=1, reward_points=25, status="PUBLISHED",
+        )
+        session.add(other_quiz)
+        session.flush()
+        question = QuizQuestion(quiz_id=other_quiz.id, question_text="Question", position=0)
+        session.add(question)
+        session.flush()
+        option = QuizOption(
+            question_id=question.id, option_text="Correct", position=0, is_correct=True
+        )
+        session.add(option)
+        session.flush()
+        other_url = f"/api/quizzes/{other_quiz.id}"
+        other_payload = {"answers": [{"question_id": question.id, "selected_option_id": option.id}]}
+    assert client.get(other_url, headers=headers).json()["reward_received"] is False
+    other_result = client.post(f"{other_url}/submit", json=other_payload, headers=headers).json()
+    assert other_result["points_awarded"] == 25
+    assert other_result["balance_points"] == 75
+    assert other_result["reward_received"] is True
 
 
 def test_voucher_claims_and_wallet(client: TestClient, db_engine: Engine) -> None:

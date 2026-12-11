@@ -8,6 +8,7 @@ from app.models.quiz import QuizAttempt, QuizAttemptAnswer, RewardGrant
 from app.repositories.quiz_repository import QuizRepository
 from app.repositories.reward_repository import RewardRepository
 from app.schemas.quiz import (
+    QuizAnswerFeedback,
     QuizOptionRead,
     QuizQuestionRead,
     QuizRead,
@@ -22,20 +23,22 @@ class QuizService:
         self.quiz_repo = QuizRepository(session)
         self.reward_repo = RewardRepository(session)
 
-    def list_active_quizzes(self, destination_id: int | None = None) -> list[QuizRead]:
+    def list_active_quizzes(
+        self, destination_id: int | None = None, owner_uid: str | None = None
+    ) -> list[QuizRead]:
         quizzes = self.quiz_repo.list_active(destination_id)
         results: list[QuizRead] = []
         for quiz in quizzes:
-            results.append(self._build_quiz_read(quiz))
+            results.append(self._build_quiz_read(quiz, owner_uid))
         return results
 
-    def get_quiz_detail(self, quiz_id: int) -> QuizRead:
+    def get_quiz_detail(self, quiz_id: int, owner_uid: str | None = None) -> QuizRead:
         quiz = self.quiz_repo.get_by_id(quiz_id)
         if quiz is None or quiz.status != "PUBLISHED":
             raise QuizNotFoundError()
-        return self._build_quiz_read(quiz)
+        return self._build_quiz_read(quiz, owner_uid)
 
-    def _build_quiz_read(self, quiz) -> QuizRead:
+    def _build_quiz_read(self, quiz, owner_uid: str | None = None) -> QuizRead:
         questions = self.quiz_repo.get_questions(quiz.id)
         q_ids = [q.id for q in questions]
         options = self.quiz_repo.get_options_for_questions(q_ids)
@@ -55,7 +58,6 @@ class QuizService:
                 id=q.id,
                 question_text=q.question_text,
                 position=q.position,
-                explanation=q.explanation,
                 options=options_by_q.get(q.id, []),
             )
             for q in questions
@@ -68,9 +70,34 @@ class QuizService:
             description=quiz.description,
             pass_score=quiz.pass_score,
             reward_points=quiz.reward_points,
+            reward_received=(
+                owner_uid is not None
+                and self.quiz_repo.get_user_grant(owner_uid, quiz.id) is not None
+            ),
             time_limit_minutes=quiz.time_limit_minutes,
             status=quiz.status,
             questions=q_reads,
+        )
+
+    def check_answer(self, quiz_id: int, answer: QuizSubmitAnswer) -> QuizAnswerFeedback:
+        # shortcut: read-only feedback, bind to an attempt if rewards require first-choice locking.
+        quiz = self.quiz_repo.get_by_id(quiz_id)
+        if quiz is None or quiz.status != "PUBLISHED":
+            raise QuizNotFoundError()
+        question = next(
+            (q for q in self.quiz_repo.get_questions(quiz.id) if q.id == answer.question_id),
+            None,
+        )
+        if question is None:
+            raise InvalidQuizSubmissionError("Câu hỏi không thuộc bài trắc nghiệm này.")
+        options = self.quiz_repo.get_options_for_questions([question.id])
+        if not any(opt.id == answer.selected_option_id for opt in options):
+            raise InvalidQuizSubmissionError("Đáp án không thuộc câu hỏi này.")
+        return QuizAnswerFeedback(
+            question_id=question.id,
+            selected_option_id=answer.selected_option_id,
+            correct_option_id=next((opt.id for opt in options if opt.is_correct), None),
+            explanation=question.explanation,
         )
 
     def submit_quiz(
@@ -191,13 +218,15 @@ class QuizService:
             else:
                 wallet = self.reward_repo.get_or_create_wallet(owner_uid)
                 balance = wallet.balance_points
-                if not passed:
+                if existing_grant is not None:
+                    message = "Bạn đã nhận thưởng trước đó. Lần chơi này không cộng thêm điểm."
+                elif not passed:
                     message = (
                         f"Rất tiếc! Bạn đạt {correct_count}/{len(questions)} câu đúng "
                         f"(cần tối thiểu {quiz.pass_score} câu để nhận thưởng)."
                     )
                 else:
-                    message = "Bạn đã hoàn thành thử thách! (Điểm thưởng đã được trao trước đó)."
+                    message = "Bạn đã hoàn thành thử thách!"
 
             return QuizSubmitResult(
                 attempt_id=attempt.id,
@@ -206,6 +235,19 @@ class QuizService:
                 total_questions=len(questions),
                 passed=passed,
                 points_awarded=points_to_award,
+                reward_received=self.quiz_repo.get_user_grant(owner_uid, quiz.id) is not None,
                 balance_points=balance,
                 message=message,
+                feedback=[
+                    QuizAnswerFeedback(
+                        question_id=q.id,
+                        selected_option_id=sub_map.get(q.id),
+                        correct_option_id=next(
+                            (oid for oid, correct in valid_options_by_q[q.id].items() if correct),
+                            None,
+                        ),
+                        explanation=q.explanation,
+                    )
+                    for q in questions
+                ],
             )

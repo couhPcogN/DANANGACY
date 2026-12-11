@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AuthProvider, useAuthModel } from '../../features/auth/providers/AuthProvider';
 import {
@@ -30,6 +30,68 @@ import type { AccountContext } from '../../services/storage/itineraryStorage';
 import { NavigationProvider } from '../navigation/NavigationProvider';
 import { orchestrateRemoteFetchItineraries } from '../../features/itinerary/viewmodels/itineraryFetchOrchestrator';
 import { invalidateAuthSession } from '../../features/itinerary/viewmodels/itinerarySyncCoordinator';
+
+/**
+ * AuthSyncLayer: Nằm NGOÀI AccountItineraryScope — đảm bảo token và appState
+ * luôn được xử lý đúng kể cả khi AccountItineraryScope trả về null (chuyển tài khoản).
+ */
+function AuthSyncLayer({ children }: { children: ReactNode }) {
+  const { signedIn, token } = useAuthModel();
+  const wasSignedInRef = useRef(signedIn);
+
+  // Sync token vào SecureStore — chạy cả lần đầu và mỗi khi thay đổi
+  useEffect(() => {
+    if (signedIn && token) {
+      tokenStorage.setToken(token).catch(() => {});
+    } else {
+      tokenStorage.clearToken().catch(() => {});
+    }
+  }, [signedIn, token]);
+
+  // Lưu trạng thái logout vào appStateRepository khi người dùng đăng xuất thực sự
+  useEffect(() => {
+    if (!signedIn && wasSignedInRef.current) {
+      appStateRepository
+        .save({
+          signedIn: false,
+          user: null,
+          name: 'Khách tham quan',
+          email: '',
+          phone: '',
+          favorites: [],
+          quizCompleted: false,
+          quizAnswers: [],
+          points: 120,
+          rewardRedeemed: false,
+        })
+        .catch(() => {});
+    }
+    wasSignedInRef.current = signedIn;
+  }, [signedIn]);
+
+  return <>{children}</>;
+}
+
+/**
+ * LogoutCleaner: Nằm TRONG ProfileProvider + FavoritesProvider nhưng NGOÀI AccountItineraryScope.
+ * Reset favorites và profile về trạng thái khách khi đăng xuất trong cùng session.
+ */
+function LogoutCleaner({ children }: { children: ReactNode }) {
+  const { signedIn } = useAuthModel();
+  const { setFavorites } = useFavoritesModel();
+  const { updateProfile } = useProfileModel();
+  const wasSignedInRef = useRef(signedIn);
+
+  useEffect(() => {
+    if (!signedIn && wasSignedInRef.current) {
+      setFavorites([]);
+      updateProfile({ name: 'Khách tham quan', email: '', phone: '' });
+    }
+    wasSignedInRef.current = signedIn;
+  }, [signedIn]);
+
+  return <>{children}</>;
+}
 
 /**
  * AccountItineraryScope: Khung bao bọc cách ly trạng thái lịch trình theo tài khoản.
@@ -135,15 +197,6 @@ function PersistLocalState({ children }: { children: ReactNode }) {
 
   const accountCtx: AccountContext = { signedIn, user };
   const currentAccountKey = getAccountStorageKey(accountCtx);
-
-  // Đồng bộ ngay token vào SecureStore khi trạng thái đăng nhập thay đổi
-  useEffect(() => {
-    if (signedIn && token) {
-      tokenStorage.setToken(token).catch(() => {});
-    } else {
-      tokenStorage.clearToken().catch(() => {});
-    }
-  }, [signedIn, token]);
 
   // Đồng bộ hồ sơ, yêu thích và ví điểm từ backend khi có phiên đăng nhập hợp lệ
   useEffect(() => {
@@ -296,18 +349,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
   return (
     <NavigationProvider initialState={{ name: 'welcome' }}>
       <AuthProvider initialState={authInitialState}>
-        <ProfileProvider initialState={profileInitialState}>
-          <FavoritesProvider initialState={initial.favorites}>
-            <AccountItineraryScope
-              initialAccountKey={initialAccountKey}
-              initialItineraries={initialItineraries}
-            >
-              <GameProvider initialState={initial}>
-                <PersistLocalState>{children}</PersistLocalState>
-              </GameProvider>
-            </AccountItineraryScope>
-          </FavoritesProvider>
-        </ProfileProvider>
+        <AuthSyncLayer>
+          <ProfileProvider initialState={profileInitialState}>
+            <FavoritesProvider initialState={initial.favorites}>
+              <LogoutCleaner>
+                <AccountItineraryScope
+                  initialAccountKey={initialAccountKey}
+                  initialItineraries={initialItineraries}
+                >
+                  <GameProvider initialState={initial}>
+                    <PersistLocalState>{children}</PersistLocalState>
+                  </GameProvider>
+                </AccountItineraryScope>
+              </LogoutCleaner>
+            </FavoritesProvider>
+          </ProfileProvider>
+        </AuthSyncLayer>
       </AuthProvider>
     </NavigationProvider>
   );

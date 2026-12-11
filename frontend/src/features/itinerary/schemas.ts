@@ -1,9 +1,20 @@
 import type { Stop } from './types';
 
-const timeValue = (time: string) =>
+export const timeValue = (time: string) =>
   /^([01]\d|2[0-3]):[0-5]\d$/.test(time)
     ? Number(time.slice(0, 2)) * 60 + Number(time.slice(3))
     : -1;
+
+export function validateVisitRange(startTime: string, endTime: string): string | null {
+  const start = timeValue(startTime),
+    end = timeValue(endTime);
+  if (start < 0 || end < 0 || start >= end)
+    return 'Giờ bắt đầu phải sớm hơn giờ kết thúc và đúng định dạng HH:mm.';
+  if (end - start < 30) return 'Mỗi điểm dừng phải có thời lượng ít nhất 30 phút.';
+  if (start < 360 || end > 1320) return 'Khung giờ nằm ngoài giờ tham quan gợi ý 06:00–22:00.';
+  return null;
+}
+
 export function validateStops(stops: Stop[], duration = 1): string | null {
   if (!Number.isInteger(duration) || duration < 1 || duration > 3)
     return 'Lịch trình phải kéo dài từ 1 đến 3 ngày.';
@@ -15,10 +26,8 @@ export function validateStops(stops: Stop[], duration = 1): string | null {
       return `Điểm "${stop.placeId}" thuộc ngày vượt quá số ngày của lịch trình.`;
     const start = timeValue(stop.start),
       end = timeValue(stop.end);
-    if (start < 0 || end < 0 || start >= end)
-      return 'Giờ bắt đầu phải sớm hơn giờ kết thúc và đúng định dạng HH:mm.';
-    if (end - start < 30) return 'Mỗi điểm dừng phải có thời lượng ít nhất 30 phút.';
-    if (start < 360 || end > 1320) return 'Khung giờ nằm ngoài giờ tham quan gợi ý 06:00–22:00.';
+    const rangeError = validateVisitRange(stop.start, stop.end);
+    if (rangeError) return rangeError;
     if (
       stops.some(
         (other, j) =>

@@ -1,5 +1,6 @@
 import { View } from 'react-native';
-import { Button, Card, Field, InfoBanner, Label } from '../../../shared/components';
+import { Button, Card, InfoBanner, Label } from '../../../shared/components';
+import { TimePickerField } from './DateTimeFields';
 import { colors } from '../../../theme';
 
 type TimeEditorProps = {
@@ -28,10 +29,10 @@ export function TimeEditor({
       </Label>
       <View style={{ flexDirection: 'row', gap: 8 }}>
         <View style={{ flex: 1 }}>
-          <Field label="Bắt đầu (HH:mm)" value={start} onChangeText={setStart} />
+          <TimePickerField label="Bắt đầu (HH:mm)" value={start} onChangeText={setStart} />
         </View>
         <View style={{ flex: 1 }}>
-          <Field label="Kết thúc (HH:mm)" value={end} onChangeText={setEnd} />
+          <TimePickerField label="Kết thúc (HH:mm)" value={end} onChangeText={setEnd} />
         </View>
       </View>
       {error ? (

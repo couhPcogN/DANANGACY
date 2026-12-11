@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from app.api.routes import (
+    admin,
     ai,
     auth,
     destinations,
@@ -24,3 +25,4 @@ router.include_router(ai.router, prefix="/api")
 router.include_router(quizzes.router, prefix="/api")
 router.include_router(rewards.router, prefix="/api")
 router.include_router(places.router, prefix="/api")
+router.include_router(admin.router)

@@ -192,7 +192,7 @@ test('createTokenStorage stores tokens in SecureStore on native and falls back c
   assert.equal(secureMap.size, 0);
 });
 
-test('QA-E2E-03: demo login button is strictly gated behind __DEV__ with no EXPO_PUBLIC override', () => {
+test('QA-E2E-03: demo login shortcut has been removed', () => {
   const authScreenSource = fs.readFileSync(
     path.resolve(root, 'src/features/auth/screens/AuthScreen.tsx'),
     'utf8',
@@ -201,7 +201,50 @@ test('QA-E2E-03: demo login button is strictly gated behind __DEV__ with no EXPO
     path.resolve(root, 'src/features/auth/viewmodels/useAuthViewModel.ts'),
     'utf8',
   );
-  assert.ok(authScreenSource.includes("typeof __DEV__ !== 'undefined' && __DEV__"));
+  assert.equal(authScreenSource.includes('fillDemoCredentials'), false);
   assert.equal(authScreenSource.includes('EXPO_PUBLIC_SHOW_DEMO_LOGIN'), false);
-  assert.ok(authVmSource.includes("if (typeof __DEV__ === 'undefined' || !__DEV__) return;"));
+  assert.equal(authVmSource.includes('fillDemoCredentials'), false);
+});
+
+test('authService starts Google OAuth and polls with the separate session token', async () => {
+  const originalFetch = global.fetch;
+  const originalUrl = process.env.EXPO_PUBLIC_API_URL;
+  process.env.EXPO_PUBLIC_API_URL = 'https://example.test';
+  const signal = new AbortController().signal;
+  const session = {
+    authorization_url: 'https://accounts.google.com/example',
+    state: 'state',
+    poll_token: 'poll-token',
+    expires_in: 300,
+  };
+  const auth = { access_token: 'mock-app-token', user: { display_name: 'Google User' } };
+  const challenge = { link_required: true, email: 'existing@example.test' };
+  let calls = 0;
+  global.fetch = async (url, options) => {
+    assert.equal(options.signal, signal);
+    assert.equal(options.method, 'POST');
+    calls++;
+    if (calls === 1) {
+      assert.equal(url, 'https://example.test/api/auth/google/start');
+      return { ok: true, json: async () => session };
+    }
+    assert.equal(url, 'https://example.test/api/auth/google/poll');
+    assert.deepEqual(JSON.parse(options.body), {
+      state: session.state,
+      poll_token: session.poll_token,
+      ...(calls === 4 ? { link_password: 'test-password' } : {}),
+    });
+    return { ok: true, json: async () => (calls === 2 ? null : calls === 3 ? challenge : auth) };
+  };
+  try {
+    const { authService } = loadTs('src/services/api/authService.ts');
+    assert.deepEqual(await authService.startGoogle(signal), session);
+    assert.equal(await authService.pollGoogle(session, signal), null);
+    assert.deepEqual(await authService.pollGoogle(session, signal), challenge);
+    assert.deepEqual(await authService.pollGoogle(session, signal, 'test-password'), auth);
+  } finally {
+    global.fetch = originalFetch;
+    if (originalUrl === undefined) delete process.env.EXPO_PUBLIC_API_URL;
+    else process.env.EXPO_PUBLIC_API_URL = originalUrl;
+  }
 });

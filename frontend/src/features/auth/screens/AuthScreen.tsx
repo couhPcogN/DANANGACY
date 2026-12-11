@@ -20,7 +20,13 @@ export function AuthScreen() {
   const {
     tab,
     loading,
-    fillDemoCredentials,
+    googleLoading,
+    googleLink,
+    linkPassword,
+    setLinkPassword,
+    confirmGoogleLink,
+    submitGoogle,
+    cancelGoogle,
     submitLogin,
     submitRegistration,
     requestResetCode,
@@ -29,7 +35,6 @@ export function AuthScreen() {
     route,
     navigate,
     back,
-    notify,
     fullName,
     setFullName,
     email,
@@ -44,13 +49,44 @@ export function AuthScreen() {
     setShowPassword,
   } = useAuthViewModel();
 
+  if (googleLink && (route.name === 'login' || route.name === 'register'))
+    return (
+      <Screen>
+        <Header title="Liên kết tài khoản Google" onBack={cancelGoogle} />
+        <Label size={25} weight="bold" style={{ marginTop: 18 }}>
+          Xác nhận tài khoản hiện có
+        </Label>
+        <Label color={colors.muted} style={{ marginTop: 8, marginBottom: 20 }}>
+          Email {googleLink.email} đã đăng ký. Nhập mật khẩu DANANGACY để liên kết tài khoản. Bạn
+          chỉ cần xác nhận một lần để giữ nguyên dữ liệu và điểm thưởng.
+        </Label>
+        <Field
+          label="Mật khẩu tài khoản hiện có"
+          value={linkPassword}
+          onChangeText={setLinkPassword}
+          secureTextEntry
+          autoCapitalize="none"
+          autoCorrect={false}
+          textContentType="password"
+          icon="eye-off-outline"
+          onSubmitEditing={confirmGoogleLink}
+        />
+        <Button
+          title={googleLoading ? 'Đang liên kết…' : 'Xác nhận và đăng nhập'}
+          onPress={confirmGoogleLink}
+          disabled={googleLoading || !linkPassword}
+        />
+        <Button title="Hủy" kind="outline" onPress={cancelGoogle} />
+      </Screen>
+    );
+
   if (route.name === 'welcome')
     return (
       <Screen
         bottom={
           <View style={{ gap: 8 }}>
             <Button title="Bắt đầu" onPress={() => navigate('login')} />
-            <Button title="Khám phá ngay" kind="secondary" onPress={() => tab('explore')} />
+            <Button title="Khám phá ngay" kind="secondary" onPress={() => tab('home')} />
           </View>
         }
       >
@@ -127,30 +163,29 @@ export function AuthScreen() {
             Quên mật khẩu? (Demo)
           </Label>
         </Pressable>
-        <Button title={loading ? 'Đang đăng nhập...' : 'Đăng nhập'} onPress={submitLogin} />
+        <Button
+          title={loading ? 'Đang đăng nhập...' : 'Đăng nhập'}
+          onPress={submitLogin}
+          disabled={loading || googleLoading}
+        />
         <Divider />
         <GoogleButton
-          title="Đăng nhập bằng Google (Demo · Sắp ra mắt)"
-          onPress={() => notify('Đăng nhập Google là tính năng Demo / Sắp ra mắt.')}
+          title={googleLoading ? 'Đang chờ Google…' : 'Đăng nhập bằng Google'}
+          onPress={submitGoogle}
+          disabled={loading || googleLoading}
         />
+        {googleLoading ? (
+          <>
+            <Label size={12} color={colors.muted} style={{ marginVertical: 8 }}>
+              Hoàn tất đăng nhập trong trình duyệt rồi quay lại ứng dụng.
+            </Label>
+            <Button title="Hủy" kind="outline" onPress={cancelGoogle} />
+          </>
+        ) : null}
         <Label size={13} style={{ textAlign: 'center', marginVertical: 10 }}>
           Bạn chưa có tài khoản?
         </Label>
         <Button title="Đăng ký tài khoản" kind="secondary" onPress={() => navigate('register')} />
-        {typeof __DEV__ !== 'undefined' && __DEV__ ? (
-          <>
-            <Button
-              title="Điền nhanh tài khoản mẫu"
-              kind="outline"
-              onPress={fillDemoCredentials}
-              style={{ marginTop: 8 }}
-            />
-            <InfoBanner>
-              Gợi ý (Dev): Bấm "Điền nhanh tài khoản mẫu" khi dùng fixture dev, hoặc đăng ký tài
-              khoản mới bên trên.
-            </InfoBanner>
-          </>
-        ) : null}
       </Screen>
     );
 
@@ -208,12 +243,22 @@ export function AuthScreen() {
         <Button
           title={loading ? 'Đang tạo tài khoản...' : 'Đăng ký'}
           onPress={submitRegistration}
+          disabled={loading || googleLoading}
         />
         <Divider />
         <GoogleButton
-          title="Đăng ký bằng Google (Demo · Sắp ra mắt)"
-          onPress={() => notify('Đăng ký Google là tính năng Demo / Sắp ra mắt.')}
+          title={googleLoading ? 'Đang chờ Google…' : 'Đăng ký bằng Google'}
+          onPress={submitGoogle}
+          disabled={loading || googleLoading}
         />
+        {googleLoading ? (
+          <>
+            <Label size={12} color={colors.muted} style={{ marginVertical: 8 }}>
+              Hoàn tất đăng nhập trong trình duyệt rồi quay lại ứng dụng.
+            </Label>
+            <Button title="Hủy" kind="outline" onPress={cancelGoogle} />
+          </>
+        ) : null}
       </Screen>
     );
 

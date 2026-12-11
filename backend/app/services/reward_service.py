@@ -33,7 +33,10 @@ class RewardService:
 
     def claim_voucher(self, owner_uid: str, offer_id: int) -> VoucherClaimRead:
         with self.session.begin():
-            offer = self.repo.get_offer(offer_id)
+            # Lock offer row first (prevents concurrent overselling).
+            # Any second transaction acquiring this lock will re-read the
+            # post-commit remaining_stock and get the correct "out of stock" error.
+            offer = self.repo.get_offer_for_update(offer_id)
             if offer is None or offer.status != "PUBLISHED":
                 raise VoucherOfferNotFoundError()
 
@@ -44,7 +47,10 @@ class RewardService:
             if existing_claim is not None:
                 raise VoucherAlreadyClaimedError()
 
-            wallet = self.repo.get_or_create_wallet(owner_uid)
+            # Lock wallet row to prevent concurrent double-spend from the same account.
+            wallet = self.repo.get_wallet_for_update(owner_uid)
+            if wallet is None:
+                wallet = self.repo.get_or_create_wallet(owner_uid)
             if wallet.balance_points < offer.points_cost:
                 raise InsufficientPointsError(
                     required=offer.points_cost, current=wallet.balance_points

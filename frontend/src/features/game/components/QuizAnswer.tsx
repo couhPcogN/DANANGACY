@@ -9,6 +9,7 @@ type QuizAnswerProps = {
   selected: boolean;
   confirmed: boolean;
   correct?: boolean | null;
+  disabled?: boolean;
   onSelect: () => void;
 };
 
@@ -18,40 +19,40 @@ export function QuizAnswer({
   selected,
   confirmed,
   correct,
+  disabled,
   onSelect,
 }: QuizAnswerProps) {
   let borderColor: string = colors.border;
   let backgroundColor: string = colors.white;
+  const isCorrect = confirmed && correct === true;
+  const isWrong = confirmed && selected && correct === false;
 
-  if (selected) {
+  if (isCorrect) {
+    borderColor = colors.success;
+    backgroundColor = colors.successBg;
+  } else if (isWrong) {
+    borderColor = colors.error;
+    backgroundColor = colors.errorBg;
+  } else if (selected) {
     borderColor = colors.primary;
     backgroundColor = colors.warm;
-    if (confirmed) {
-      if (correct === true) {
-        borderColor = colors.success;
-        backgroundColor = colors.successBg;
-      } else if (correct === false) {
-        borderColor = colors.error;
-        backgroundColor = colors.errorBg;
-      } else {
-        // Ungraded / Server-evaluated: preserve active highlight without false error
-        borderColor = colors.primaryDark;
-        backgroundColor = colors.warm;
-      }
-    }
   }
 
   return (
-    <Card onPress={onSelect} style={{ marginBottom: 8, borderColor, backgroundColor }}>
+    <Card
+      onPress={confirmed || disabled ? undefined : onSelect}
+      accessibilityLabel={`${'ABCD'[index]}. ${answer}`}
+      style={{ marginBottom: 8, borderColor, backgroundColor }}
+    >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
         <Label color={colors.muted} weight="bold">
           {'ABCD'[index]}
         </Label>
         <Label style={{ flex: 1 }}>{answer}</Label>
         <Ionicons
-          name={selected ? 'radio-button-on-outline' : 'radio-button-off-outline'}
+          name={isCorrect ? 'checkmark-circle' : isWrong ? 'close-circle' : selected ? 'radio-button-on-outline' : 'radio-button-off-outline'}
           size={20}
-          color={selected ? colors.primaryDark : colors.muted}
+          color={isCorrect ? colors.success : isWrong ? colors.error : selected ? colors.primaryDark : colors.muted}
         />
       </View>
     </Card>

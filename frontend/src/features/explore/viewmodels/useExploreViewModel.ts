@@ -3,6 +3,7 @@ import { Linking } from 'react-native';
 import { useNavigationViewModel } from '../../../app/navigation/NavigationProvider';
 import { useFavoritesModel } from '../providers/FavoritesProvider';
 import { placeRepository } from '../repositories/placeRepository';
+import { usePlaces } from '../repositories/usePlaces';
 import { filterPlaces } from '../repositories/placeRepository';
 import { askGeminiHeritageGuide } from '../../../services/ai/geminiService';
 import { useAuthModel } from '../../auth/providers/AuthProvider';
@@ -22,7 +23,7 @@ export function useExploreViewModel() {
   const { route, navigate, back, tab } = useNavigationViewModel();
   const { favorites, toggleFavorite } = useFavoritesModel();
   const { token } = useAuthModel();
-  const places = placeRepository.list();
+  const { places, loading: placesLoading, error: placesError, reload: reloadPlaces } = usePlaces();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('Tất cả');
   const [categoryFilter, setCategoryFilter] = useState('Tất cả');
@@ -39,7 +40,7 @@ export function useExploreViewModel() {
   const [resetTrigger, setResetTrigger] = useState(0);
 
   const geocodingService = useMemo(
-    () => getDefaultGeocodingService(() => placeRepository.list()),
+    () => getDefaultGeocodingService(() => placeRepository.list().filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng))),
     [],
   );
   const searchAbortRef = useRef<AbortController | null>(null);
@@ -62,7 +63,7 @@ export function useExploreViewModel() {
     } else if (!route.id) {
       setSelectedPinId(null);
     }
-  }, [route.name, route.id]);
+  }, [route.name, route.id, places]);
 
   const categories = Array.from(new Set(places.map((place) => place.category))).sort();
   const visible = useMemo(
@@ -70,7 +71,7 @@ export function useExploreViewModel() {
     [query, filter, categoryFilter, places],
   );
 
-  const place = route.id ? placeRepository.findById(route.id) : placeRepository.getById('cham');
+  const place = route.id ? placeRepository.findById(route.id) : undefined;
   const placeFound = place !== undefined;
   const saved = place ? favorites.includes(place.id) : false;
 
@@ -96,7 +97,7 @@ export function useExploreViewModel() {
   const featuredPlace = filteredMapPlaces[0];
 
   const mapMarkers: MapPin[] = useMemo(() => {
-    const heritagePins: MapPin[] = filteredMapPlaces.map((p) => ({
+    const heritagePins: MapPin[] = filteredMapPlaces.filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng)).map((p) => ({
       id: p.id,
       title: p.name,
       subtitle: p.address,
@@ -253,6 +254,9 @@ export function useExploreViewModel() {
 
     place,
     placeFound,
+    placesLoading,
+    placesError,
+    reloadPlaces,
     saved,
     route,
     navigate,

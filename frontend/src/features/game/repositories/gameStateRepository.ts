@@ -1,5 +1,4 @@
 import { createStore } from '../../../shared/state/createStore';
-import { gameRepository } from './gameRepository';
 
 export type GameProgress = {
   quizCompleted: boolean;
@@ -9,21 +8,13 @@ export type GameProgress = {
 };
 
 export function createGameStateRepository(initial?: Partial<GameProgress>) {
-  const quiz = gameRepository.getQuestions();
-  const initialAnswers =
-    Array.isArray(initial?.quizAnswers) && initial.quizAnswers.length === quiz.length
-      ? initial.quizAnswers
-      : [quiz[0].correct, ...Array<number | null>(quiz.length - 1).fill(null)];
-  const nextUnanswered = initialAnswers.findIndex((answer) => answer === null);
-  const initialQuizIndex =
-    initial?.quizCompleted === true ? 0 : nextUnanswered < 0 ? 0 : nextUnanswered;
   const store = createStore({
-    quizIndex: initialQuizIndex,
+    quizIndex: 0,
     quizSelected: null as number | null,
     quizConfirmed: false,
-    quizAnswers: initialAnswers,
-    quizCompleted: initial?.quizCompleted === true,
-    points: typeof initial?.points === 'number' ? initial.points : 120,
+    quizAnswers: [] as (number | null)[],
+    quizCompleted: false,
+    points: typeof initial?.points === 'number' ? initial.points : 0,
     rewardRedeemed: initial?.rewardRedeemed === true,
     completionAwarded: 0,
   });
@@ -31,16 +22,16 @@ export function createGameStateRepository(initial?: Partial<GameProgress>) {
     getSnapshot: store.getSnapshot,
     subscribe: store.subscribe,
     actions: {
-      startQuiz() {
-        store.update((state) => {
-          const next = state.quizAnswers.findIndex((answer) => answer === null);
-          return {
-            ...state,
-            quizIndex: next < 0 ? 0 : next,
-            quizSelected: null,
-            quizConfirmed: false,
-          };
-        });
+      startQuiz(questionCount: number) {
+        store.update((state) => ({
+          ...state,
+          quizIndex: 0,
+          quizSelected: null,
+          quizConfirmed: false,
+          quizAnswers: Array<number | null>(questionCount).fill(null),
+          quizCompleted: false,
+          completionAwarded: 0,
+        }));
       },
       selectAnswer(index: number) {
         store.update((state) => (state.quizConfirmed ? state : { ...state, quizSelected: index }));
@@ -60,7 +51,7 @@ export function createGameStateRepository(initial?: Partial<GameProgress>) {
       },
       nextQuestion(): boolean {
         const state = store.getSnapshot();
-        if (state.quizIndex < quiz.length - 1) {
+        if (state.quizIndex < state.quizAnswers.length - 1) {
           store.update((current) => ({
             ...current,
             quizIndex: current.quizIndex + 1,
@@ -69,13 +60,6 @@ export function createGameStateRepository(initial?: Partial<GameProgress>) {
           }));
           return false;
         }
-        if (!state.quizCompleted)
-          store.update((current) => ({
-            ...current,
-            points: current.points + 50,
-            quizCompleted: true,
-            completionAwarded: 50,
-          }));
         return true;
       },
       acknowledgeCompletionAward() {
@@ -91,6 +75,7 @@ export function createGameStateRepository(initial?: Partial<GameProgress>) {
           ...state,
           points,
           completionAwarded: pointsAwarded,
+          quizCompleted: true,
         }));
       },
       redeemReward(): boolean {

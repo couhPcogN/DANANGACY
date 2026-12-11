@@ -4,6 +4,9 @@
 # Duplicate local project directory
 /DANANGACY/
 
+# Local final report documents
+/DANANGACY_BaoCao_CuoiKy_*.docx
+
 # JavaScript and Expo dependencies, caches and build outputs
 node_modules/
 .expo/

@@ -9,23 +9,45 @@ type StopCardProps = {
   onPress?: () => void;
   editing?: boolean;
   onRemove?: () => void;
+  onCheck?: () => void;
+  checked?: boolean;
 };
 
-export function StopCard({ stop, onPress, editing = false, onRemove }: StopCardProps) {
+export function StopCard({
+  stop,
+  onPress,
+  editing = false,
+  onRemove,
+  onCheck,
+  checked = false,
+}: StopCardProps) {
   return (
-    <Card onPress={onPress}>
+    <Card onPress={onPress} style={checked ? { opacity: 0.65 } : undefined}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Label size={12} weight="bold" color={colors.primaryDark}>
+        <Label size={12} weight="bold" color={checked ? colors.muted : colors.primaryDark}>
           {stop.start} – {stop.end}
           {editing ? ' · Khung giờ gợi ý' : ''}
         </Label>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          {onPress ? (
-            <Ionicons
-              name={editing ? 'create-outline' : 'ellipsis-horizontal'}
-              size={19}
-              color={colors.primaryDark}
-            />
+          {onCheck ? (
+            <Pressable
+              onPress={(e) => {
+                e.stopPropagation?.();
+                onCheck();
+              }}
+              hitSlop={8}
+              style={{ padding: 2 }}
+              accessibilityLabel={checked ? 'Bỏ đánh dấu đã đến' : 'Đánh dấu đã đến'}
+            >
+              <Ionicons
+                name={checked ? 'checkmark-circle' : 'checkmark-circle-outline'}
+                size={22}
+                color={checked ? colors.success : colors.muted}
+              />
+            </Pressable>
+          ) : null}
+          {editing && onPress ? (
+            <Ionicons name="create-outline" size={19} color={colors.primaryDark} />
           ) : null}
           {onRemove ? (
             <Pressable
@@ -42,15 +64,23 @@ export function StopCard({ stop, onPress, editing = false, onRemove }: StopCardP
         </View>
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 8, gap: 10 }}>
-        <Ionicons name="location-outline" size={22} color={colors.ink} />
+        <Ionicons
+          name={checked ? 'location' : 'location-outline'}
+          size={22}
+          color={checked ? colors.success : colors.ink}
+        />
         <View style={{ flex: 1 }}>
-          <Label size={14} weight="bold">
+          <Label size={14} weight="bold" color={checked ? colors.muted : colors.ink}>
             {stop.name}
+            {checked ? '  ✓' : ''}
           </Label>
           <Label size={12} color={colors.muted}>
             {stop.description}
           </Label>
         </View>
+        {onPress && !editing ? (
+          <Ionicons name="chevron-forward-outline" size={16} color={colors.muted} />
+        ) : null}
       </View>
     </Card>
   );
