@@ -1,3 +1,4 @@
+import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from fastapi.testclient import TestClient
@@ -6,6 +7,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import OperationalError
 
 from app.api.dependencies import get_db
+from app.core.config import get_settings
 from app.db.base import Base
 from app.main import create_app
 from tests.conftest import migrate
@@ -63,3 +65,32 @@ def test_database_errors_do_not_expose_connection_details() -> None:
     assert response.status_code == 503
     assert "private-password" not in response.text
     assert "private query" not in response.text
+
+
+def test_production_requires_jwt_secret(monkeypatch) -> None:
+    monkeypatch.setenv("ENVIRONMENT", "production")
+    monkeypatch.setenv("JWT_SECRET_KEY", "")
+    get_settings.cache_clear()
+    try:
+        with pytest.raises(RuntimeError, match="JWT_SECRET_KEY"):
+            create_app()
+    finally:
+        monkeypatch.delenv("ENVIRONMENT", raising=False)
+        monkeypatch.delenv("JWT_SECRET_KEY", raising=False)
+        get_settings.cache_clear()
+
+
+def test_database_url_override_supports_neon_ssl(monkeypatch) -> None:
+    monkeypatch.setenv(
+        "DATABASE_URL",
+        "postgresql://neonuser:neonpass@ep-cool.ap-southeast-1.aws.neon.tech/danangacy?sslmode=require",
+    )
+    get_settings.cache_clear()
+    try:
+        url = get_settings().database_url
+        assert url.drivername == "postgresql+psycopg"
+        assert url.host == "ep-cool.ap-southeast-1.aws.neon.tech"
+        assert url.query.get("sslmode") == "require"
+    finally:
+        monkeypatch.delenv("DATABASE_URL", raising=False)
+        get_settings.cache_clear()

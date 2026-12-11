@@ -2,21 +2,17 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Response, status
 
-from app.api.dependencies import (
-    get_authenticated_itinerary_service,
-    get_itinerary_service,
-)
+from app.api.dependencies import get_authenticated_itinerary_service
 from app.schemas.itinerary import ItineraryCreate, ItineraryRead, ItineraryUpdate
 from app.services.itinerary_service import ItineraryService
 
 router = APIRouter(prefix="/itineraries", tags=["Itineraries"])
-ReadOnlyService = Annotated[ItineraryService, Depends(get_itinerary_service)]
 AuthenticatedService = Annotated[ItineraryService, Depends(get_authenticated_itinerary_service)]
 
 
 @router.get("", response_model=list[ItineraryRead])
 def list_itineraries(
-    service: ReadOnlyService,
+    service: AuthenticatedService,
     offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> list[ItineraryRead]:
@@ -29,7 +25,7 @@ def create_itinerary(payload: ItineraryCreate, service: AuthenticatedService) ->
 
 
 @router.get("/{itinerary_id}", response_model=ItineraryRead)
-def get_itinerary(itinerary_id: int, service: ReadOnlyService) -> ItineraryRead:
+def get_itinerary(itinerary_id: int, service: AuthenticatedService) -> ItineraryRead:
     return service.get(itinerary_id)
 
 

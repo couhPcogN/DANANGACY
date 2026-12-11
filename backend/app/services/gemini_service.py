@@ -5,10 +5,7 @@ from typing import Any
 
 from app.core.config import get_settings
 
-GEMINI_MODEL = "gemini-3.8-flash"
-GEMINI_ENDPOINT = (
-    f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
-)
+GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 
 HERITAGE_FALLBACKS: dict[str, str] = {
     "cham": (
@@ -40,6 +37,8 @@ class GeminiService:
 
     def generate(self, prompt: str, system_instruction: str | None = None) -> dict[str, Any]:
         api_key = self.settings.gemini_api_key.get_secret_value()
+        model = self.settings.gemini_model.strip() or "gemini-2.5-flash"
+        endpoint = f"{GEMINI_API_BASE}/{model}:generateContent"
         if not api_key:
             return {
                 "success": False,
@@ -51,7 +50,7 @@ class GeminiService:
         full_prompt = f"{system_instruction}\n\n{prompt}" if system_instruction else prompt
         payload = json.dumps({"contents": [{"parts": [{"text": full_prompt}]}]}).encode("utf-8")
         req = urllib.request.Request(
-            f"{GEMINI_ENDPOINT}?key={api_key}",
+            f"{endpoint}?key={api_key}",
             data=payload,
             headers={"Content-Type": "application/json"},
             method="POST",
@@ -67,7 +66,7 @@ class GeminiService:
                         return {
                             "success": True,
                             "text": parts[0]["text"].strip(),
-                            "source": GEMINI_MODEL,
+                            "source": model,
                         }
         except urllib.error.HTTPError as exc:
             if exc.code == 402:

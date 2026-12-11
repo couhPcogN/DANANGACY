@@ -79,7 +79,9 @@ def _ephemeral_secret() -> str:
 
 
 def signing_secret(settings: Settings) -> bytes:
-    configured = settings.jwt_secret_key.get_secret_value()
+    configured = settings.jwt_secret_key.get_secret_value().strip()
+    if not configured and settings.is_production:
+        raise RuntimeError("JWT_SECRET_KEY phải được cấu hình khi ENVIRONMENT=production.")
     return (configured or _ephemeral_secret()).encode("utf-8")
 
 

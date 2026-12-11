@@ -318,3 +318,21 @@ def test_concurrent_quiz_submissions_no_double_reward(
     # Final wallet balance for user2 is 0 (no points awarded due to race condition conflict)
     wallet2 = client.get("/api/wallet/me", headers=headers2).json()
     assert wallet2["balance_points"] == 0
+
+
+def test_unauthenticated_gamification_endpoints_rejected(
+    client: TestClient, db_engine: Engine
+) -> None:
+    with Session(db_engine) as session, session.begin():
+        seed_demo_data(session)
+
+    # Public read endpoints remain accessible for Guest previews
+    assert client.get("/api/quizzes").status_code == 200
+    assert client.get("/api/vouchers").status_code == 200
+
+    # Personal / mutating endpoints strictly require JWT
+    assert client.post("/api/quizzes/1/submit", json={"answers": []}).status_code == 401
+    assert client.get("/api/wallet/me").status_code == 401
+    assert client.get("/api/wallet/transactions").status_code == 401
+    assert client.post("/api/vouchers/1/claim").status_code == 401
+    assert client.get("/api/vouchers/my-claims").status_code == 401

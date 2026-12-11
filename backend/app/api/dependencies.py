@@ -6,13 +6,13 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.exceptions import AuthenticationError
-from app.core.itinerary_rules import DEMO_USER_UID
 from app.core.security import decode_access_token
 from app.db.session import SessionLocal
 from app.models.user import User
 from app.services.auth_service import AuthService
 from app.services.destination_service import DestinationService
 from app.services.favorite_service import FavoriteService
+from app.services.geocoding_service import GeocodingService
 from app.services.itinerary_service import ItineraryService
 from app.services.quiz_service import QuizService
 from app.services.reward_service import RewardService
@@ -21,18 +21,6 @@ from app.services.reward_service import RewardService
 def get_db() -> Generator[Session, None, None]:
     with SessionLocal() as session:
         yield session
-
-
-def get_current_user_uid(
-    authorization: Annotated[str | None, Header()] = None,
-) -> str:
-    if not authorization:
-        return DEMO_USER_UID
-    scheme, _, token = authorization.partition(" ")
-    token = token.strip()
-    if scheme.lower() != "bearer" or not token:
-        raise AuthenticationError("Authorization header phải có định dạng 'Bearer <token>'.")
-    return decode_access_token(token, get_settings())
 
 
 def get_authenticated_user_uid(
@@ -69,13 +57,6 @@ def get_favorite_service(session: Annotated[Session, Depends(get_db)]) -> Favori
     return FavoriteService(session)
 
 
-def get_itinerary_service(
-    session: Annotated[Session, Depends(get_db)],
-    owner_uid: Annotated[str, Depends(get_current_user_uid)],
-) -> ItineraryService:
-    return ItineraryService(session, owner_uid=owner_uid)
-
-
 def get_authenticated_itinerary_service(
     session: Annotated[Session, Depends(get_db)],
     owner_uid: Annotated[str, Depends(get_authenticated_user_uid)],
@@ -89,3 +70,7 @@ def get_quiz_service(session: Annotated[Session, Depends(get_db)]) -> QuizServic
 
 def get_reward_service(session: Annotated[Session, Depends(get_db)]) -> RewardService:
     return RewardService(session)
+
+
+def get_geocoding_service(session: Annotated[Session, Depends(get_db)]) -> GeocodingService:
+    return GeocodingService(session)

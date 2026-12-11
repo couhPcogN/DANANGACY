@@ -2,7 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
 
-from app.api.dependencies import get_current_user_uid, get_reward_service
+from app.api.dependencies import get_authenticated_user_uid, get_reward_service
 from app.schemas.reward import PointTransactionRead, VoucherClaimRead, VoucherOfferRead, WalletRead
 from app.services.reward_service import RewardService
 
@@ -11,7 +11,7 @@ router = APIRouter(tags=["Rewards & Wallet"])
 
 @router.get("/wallet/me", response_model=WalletRead)
 def get_my_wallet(
-    user_uid: Annotated[str, Depends(get_current_user_uid)],
+    user_uid: Annotated[str, Depends(get_authenticated_user_uid)],
     service: Annotated[RewardService, Depends(get_reward_service)],
 ) -> WalletRead:
     """Lấy số dư điểm di sản hiện tại của người dùng."""
@@ -20,7 +20,7 @@ def get_my_wallet(
 
 @router.get("/wallet/transactions", response_model=list[PointTransactionRead])
 def get_my_transactions(
-    user_uid: Annotated[str, Depends(get_current_user_uid)],
+    user_uid: Annotated[str, Depends(get_authenticated_user_uid)],
     service: Annotated[RewardService, Depends(get_reward_service)],
 ) -> list[PointTransactionRead]:
     """Lấy lịch sử giao dịch điểm di sản."""
@@ -42,7 +42,7 @@ def list_vouchers(
 )
 def claim_voucher(
     offer_id: int,
-    user_uid: Annotated[str, Depends(get_current_user_uid)],
+    user_uid: Annotated[str, Depends(get_authenticated_user_uid)],
     service: Annotated[RewardService, Depends(get_reward_service)],
 ) -> VoucherClaimRead:
     """Đổi điểm di sản để nhận mã ưu đãi voucher."""
@@ -51,7 +51,7 @@ def claim_voucher(
 
 @router.get("/vouchers/my-claims", response_model=list[VoucherClaimRead])
 def get_my_vouchers(
-    user_uid: Annotated[str, Depends(get_current_user_uid)],
+    user_uid: Annotated[str, Depends(get_authenticated_user_uid)],
     service: Annotated[RewardService, Depends(get_reward_service)],
 ) -> list[VoucherClaimRead]:
     """Danh sách mã ưu đãi đã đổi của người dùng."""

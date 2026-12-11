@@ -7,6 +7,7 @@ from app.api.routes import (
     favorites,
     health,
     itineraries,
+    places,
     quizzes,
     rewards,
     weather,
@@ -22,3 +23,4 @@ router.include_router(weather.router, prefix="/api")
 router.include_router(ai.router, prefix="/api")
 router.include_router(quizzes.router, prefix="/api")
 router.include_router(rewards.router, prefix="/api")
+router.include_router(places.router, prefix="/api")

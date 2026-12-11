@@ -216,14 +216,15 @@ def test_invalid_and_malformed_auth_headers_rejected(client: TestClient, payload
     assert "Phiên đăng nhập không hợp lệ hoặc đã hết hạn." in res_expired.json()["detail"]
 
 
-def test_unauthenticated_get_allowed_read_only(client: TestClient) -> None:
-    """Guest without Authorization header can read itineraries in read-only mode."""
-    res = client.get(API)
-    assert res.status_code == 200
-    assert isinstance(res.json(), list)
+def test_unauthenticated_itinerary_reads_rejected(client: TestClient) -> None:
+    """Guest without Authorization header is rejected on GET itineraries with 401."""
+    res_list = client.get(API)
+    assert res_list.status_code == 401
+    assert res_list.json()["detail"] == "Yêu cầu đăng nhập để thực hiện thao tác này."
 
-    res_missing = client.get(f"{API}/999999")
-    assert res_missing.status_code == 404
+    res_detail = client.get(f"{API}/1")
+    assert res_detail.status_code == 401
+    assert res_detail.json()["detail"] == "Yêu cầu đăng nhập để thực hiện thao tác này."
 
 
 def test_authenticated_user_lifecycle_with_jwt(client: TestClient, payload: dict) -> None:
@@ -311,8 +312,8 @@ def test_cross_user_isolation_strictly_enforced(client: TestClient, payload: dic
     # User B tries DELETE -> 404
     assert client.delete(f"{API}/{id_a}", headers=headers_b).status_code == 404
 
-    # Guest tries GET -> 404 (Guest sees only demo-user, not User A)
-    assert client.get(f"{API}/{id_a}").status_code == 404
+    # Guest tries GET -> 401
+    assert client.get(f"{API}/{id_a}").status_code == 401
 
     # Guest tries PATCH -> 401
     assert client.patch(f"{API}/{id_a}", json={"title": "Guest sửa"}).status_code == 401

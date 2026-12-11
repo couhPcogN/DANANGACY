@@ -56,9 +56,20 @@ Start-Process "$serviceUrl/docs"
 ```
 
 API lịch trình chưa dùng được khi chưa có database; đây không phải lỗi deploy.
-Muốn thử CRUD sau này, cấu hình PostgreSQL cloud bằng các biến `DB_HOST`,
-`DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` và chạy `alembic upgrade head`
-trên database đó trước. Database trên máy cá nhân không tự kết nối với Cloud Run.
+Muốn nối PostgreSQL cloud (khuyên dùng **Neon** hoặc **Supabase**):
+1. Đặt biến `DATABASE_URL` (chuỗi `postgresql://...?sslmode=require` từ Neon/Supabase) trong môi trường local tạm hoặc Secret Manager, rồi chạy migration và seed dữ liệu mẫu:
+   ```powershell
+   $env:DATABASE_URL = "postgresql://USER:PASSWORD@HOST/DBNAME?sslmode=require"
+   alembic upgrade head
+   python -m app.db.seed
+   ```
+2. Deploy Cloud Run kèm biến môi trường production (bắt buộc có `JWT_SECRET_KEY`, `DATABASE_URL`, `ENVIRONMENT=production`, và `CORS_ORIGINS` cụ thể — dùng `CORS_ORIGINS=[]` nếu chỉ phát hành Mobile hoặc danh sách `https://...` cụ thể cho Web):
+   ```powershell
+   gcloud run deploy danangacy-api-test --source . --region asia-southeast1 --allow-unauthenticated --port 8080 --memory 512Mi --cpu 1 --min-instances 0 --max-instances 1 --set-env-vars "ENVIRONMENT=production,GEMINI_MODEL=gemini-2.5-flash,CORS_ORIGINS=[],GEOCODING_ENABLED=false" --set-secrets "DATABASE_URL=danangacy-db-url:latest,JWT_SECRET_KEY=danangacy-jwt-secret:latest,GEMINI_API_KEY=danangacy-gemini-key:latest"
+   ```
+   (Hoặc truyền tạm qua `--set-env-vars` khi demo thử nghiệm; không commit secret vào Git.)
+
+   > **Lưu ý về Proxy Headers & Rate Limiting trên Cloud Run:** `Dockerfile` bật `--no-access-log --no-proxy-headers` và giữ `GEOCODING_TRUST_PROXY_HEADERS=false`, `GEOCODING_TRUSTED_PROXY_CIDRS=[]` (không dùng `--forwarded-allow-ips=*`). Khi chưa xác minh topology proxy nội bộ của Cloud Run, mọi request chưa đăng nhập (bao gồm `/api/places/search` và `/api/ai/*` của Guest) sẽ dùng chung bucket theo IP proxy nội bộ (chế độ fail-closed an toàn trong phạm vi demo). Ngoài ra cần cấu hình Cloud Logging exclusion cho `/api/places/search` trên `_Default` sink và các custom sink liên quan.
 
 ## 4. Deploy lại hoặc xóa sau khi thử
 

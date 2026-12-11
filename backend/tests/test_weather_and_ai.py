@@ -4,6 +4,8 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
+from app.api.routes.ai import reset_ai_rate_limiter
+from app.core.config import get_settings
 from app.main import create_app
 
 
@@ -75,6 +77,7 @@ def test_ai_generate_returns_response() -> None:
 
 
 def test_ai_generate_with_mocked_gemini_success() -> None:
+    reset_ai_rate_limiter()
     client = TestClient(create_app())
     gemini_payload = {
         "candidates": [{"content": {"parts": [{"text": "Đà Nẵng là thành phố biển đáng sống."}]}}]
@@ -85,7 +88,7 @@ def test_ai_generate_with_mocked_gemini_success() -> None:
     assert response.status_code == 200
     data = response.json()
     assert data["success"] is True
-    assert data["source"] == "gemini-3.8-flash"
+    assert data["source"] == get_settings().gemini_model
     assert data["text"] == "Đà Nẵng là thành phố biển đáng sống."
 
 
@@ -132,3 +135,19 @@ def test_ai_heritage_guide_validation_rejects_empty_destination() -> None:
     client = TestClient(create_app())
     response = client.post("/api/ai/heritage-guide", json={"destination_name": ""})
     assert response.status_code == 422
+
+
+def test_ai_rate_limit_blocks_excessive_requests(monkeypatch) -> None:
+    reset_ai_rate_limiter()
+    monkeypatch.setenv("AI_RATE_LIMIT_PER_MINUTE", "2")
+    get_settings.cache_clear()
+    try:
+        client = TestClient(create_app())
+        assert client.post("/api/ai/generate", json={"prompt": "1"}).status_code == 200
+        assert client.post("/api/ai/generate", json={"prompt": "2"}).status_code == 200
+        limited = client.post("/api/ai/generate", json={"prompt": "3"})
+        assert limited.status_code == 429
+    finally:
+        reset_ai_rate_limiter()
+        monkeypatch.delenv("AI_RATE_LIMIT_PER_MINUTE", raising=False)
+        get_settings.cache_clear()

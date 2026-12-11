@@ -2,7 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, status
 
-from app.api.dependencies import get_current_user_uid, get_quiz_service
+from app.api.dependencies import get_authenticated_user_uid, get_quiz_service
 from app.schemas.quiz import QuizRead, QuizSubmitRequest, QuizSubmitResult
 from app.services.quiz_service import QuizService
 
@@ -31,7 +31,7 @@ def get_quiz(
 def submit_quiz(
     quiz_id: int,
     payload: QuizSubmitRequest,
-    user_uid: Annotated[str, Depends(get_current_user_uid)],
+    user_uid: Annotated[str, Depends(get_authenticated_user_uid)],
     service: Annotated[QuizService, Depends(get_quiz_service)],
 ) -> QuizSubmitResult:
     """Nộp bài trắc nghiệm, chấm điểm và tự động tích lũy điểm thưởng di sản."""
