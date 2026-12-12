@@ -106,7 +106,7 @@ test('voucher catalog uses server data and blocks unavailable or guest redemptio
       '../providers/GameProvider': {
         useGameModel: () => ({ points: 1000, quizIndex: 0, rewardRedeemed: true }),
       },
-      '../../explore/repositories/usePlaces': { usePlaces: () => ({ places: [] }) },
+      '../../explore/viewmodels/usePlaces': { usePlaces: () => ({ places: [] }) },
       '../../auth/providers/AuthProvider': { useAuthModel: () => ({ token }) },
       '../../../services/api/gameService': {
         gameService: {
@@ -427,7 +427,7 @@ test('quiz view model checks on tap, locks feedback, retries failures and submit
     },
     '../../../shared/utils/notify': { notify: () => {} },
     '../providers/GameProvider': { useGameModel: () => ({ ...repository.getSnapshot(), ...repository.actions }) },
-    '../../explore/repositories/usePlaces': { usePlaces: () => ({ places: [] }) },
+    '../../explore/viewmodels/usePlaces': { usePlaces: () => ({ places: [] }) },
     '../../auth/providers/AuthProvider': { useAuthModel: () => ({ token: authToken }) },
     '../../../services/api/gameService': {
       convertBackendQuiz, buildQuizSubmissionPayload,

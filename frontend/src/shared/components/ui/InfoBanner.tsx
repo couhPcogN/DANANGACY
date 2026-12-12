@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import type { ReactNode } from 'react';
+import { isValidElement, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { colors, radius } from '../../../theme';
 
@@ -38,9 +38,13 @@ export function InfoBanner({
           style={{ marginRight: 10, marginTop: 1 }}
         />
       ) : null}
-      <Label size={13} color={foreground} style={{ flex: 1 }}>
-        {children}
-      </Label>
+      {isValidElement(children) ? (
+        <View style={{ flex: 1 }}>{children}</View>
+      ) : (
+        <Label size={13} color={foreground} style={{ flex: 1 }}>
+          {children}
+        </Label>
+      )}
     </View>
   );
 }

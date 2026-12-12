@@ -3,7 +3,7 @@ import { Linking } from 'react-native';
 import { useNavigationViewModel } from '../../../app/navigation/NavigationProvider';
 import { useFavoritesModel } from '../providers/FavoritesProvider';
 import { placeRepository } from '../repositories/placeRepository';
-import { usePlaces } from '../repositories/usePlaces';
+import { usePlaces } from './usePlaces';
 import { filterPlaces } from '../repositories/placeRepository';
 import { askGeminiHeritageGuide } from '../../../services/ai/geminiService';
 import { useAuthModel } from '../../auth/providers/AuthProvider';

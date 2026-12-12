@@ -7,7 +7,7 @@ import { useAuthModel } from '../../auth/providers/AuthProvider';
 import { useFavoritesModel } from '../../explore/providers/FavoritesProvider';
 import { useGameModel } from '../../game/providers/GameProvider';
 import { useItineraryModel } from '../../itinerary/providers/ItineraryProvider';
-import { usePlaces } from '../../explore/repositories/usePlaces';
+import { usePlaces } from '../../explore/viewmodels/usePlaces';
 import { placeService } from '../../../services/api/placeService';
 import { authService } from '../../../services/api/authService';
 

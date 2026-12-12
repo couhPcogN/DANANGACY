@@ -195,7 +195,7 @@ export function HomeScreen() {
               borderColor: idx === 0 ? colors.warmBorder : colors.border,
             }}
           >
-            <Label size={11} color={idx === 0 ? colors.primaryDark : colors.muted} weight={idx === 0 ? 'bold' : 'normal'}>
+            <Label size={11} color={idx === 0 ? colors.primaryDark : colors.muted} weight={idx === 0 ? 'bold' : 'regular'}>
               {item.time}
             </Label>
             <Label size={18} style={{ marginVertical: 4 }}>{item.icon}</Label>

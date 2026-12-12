@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigationViewModel } from '../../../app/navigation/NavigationProvider';
 import { notify } from '../../../shared/utils/notify';
 import { useGameModel } from '../providers/GameProvider';
-import { usePlaces } from '../../explore/repositories/usePlaces';
+import { usePlaces } from '../../explore/viewmodels/usePlaces';
 import { useAuthModel } from '../../auth/providers/AuthProvider';
 import {
   gameService,

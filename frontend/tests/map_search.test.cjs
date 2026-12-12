@@ -313,6 +313,8 @@ test('InteractiveMap.native.tsx uses textContent (no raw HTML injection), Leafle
   // F01: Official Leaflet 1.9.4 SRI hashes
   assert.ok(source.includes('sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY='));
   assert.ok(source.includes('sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo='));
+  assert.match(source, /<link\b[^>]*leaflet\.css"[^>]*integrity="\$\{LEAFLET_CSS_SRI\}"[^>]*crossorigin="anonymous"/);
+  assert.match(source, /<script\b[^>]*leaflet\.js"[^>]*integrity="\$\{LEAFLET_JS_SRI\}"[^>]*crossorigin="anonymous"/);
   // F07: MAP_READY 12s watchdog with cleanup & session guard
   assert.ok(source.includes('MAP_READY_TIMEOUT_MS = 12000'));
   assert.ok(source.includes('clearTimeout(watchdog)'));

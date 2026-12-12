@@ -3,7 +3,7 @@ import { useNavigationViewModel } from '../../../app/navigation/NavigationProvid
 import { useProfileModel } from '../../profile/providers/ProfileProvider';
 import { useItineraryModel } from '../../itinerary/providers/ItineraryProvider';
 import { useItineraryActions } from '../../itinerary/viewmodels/useItineraryActions';
-import { usePlaces } from '../../explore/repositories/usePlaces';
+import { usePlaces } from '../../explore/viewmodels/usePlaces';
 import { useGameModel } from '../../game/providers/GameProvider';
 import { useAuthModel } from '../../auth/providers/AuthProvider';
 import { fetchDaNangWeather } from '../../../services/weather/weatherService';

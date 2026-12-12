@@ -7,7 +7,7 @@ import { useItineraryActions } from './useItineraryActions';
 import { useFavoritesModel } from '../../explore/providers/FavoritesProvider';
 import { useAuthModel } from '../../auth/providers/AuthProvider';
 import { placeRepository } from '../../explore/repositories/placeRepository';
-import { usePlaces } from '../../explore/repositories/usePlaces';
+import { usePlaces } from '../../explore/viewmodels/usePlaces';
 import { getStopName } from '../utils/getStopName';
 import { validateStops, validateVisitRange } from '../schemas';
 import type { Stop, Itinerary } from '../types';
